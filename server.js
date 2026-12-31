@@ -1,5 +1,5 @@
 /**
- * @fileoverview Servidor Local e Bridge de Automação MikroTik RouterOS (NetAdmin RB Pro v4.8.0 - 100% Produção Real).
+ * @fileoverview Servidor Local e Bridge de Automação MikroTik RouterOS (NetAdmin RB Pro v4.9.0 - 100% Produção Real).
  * Opera contra equipamentos MikroTik RouterBoard reais via API Binária (8728/8729) e REST (v7) e também
  * gera pacotes de provisionamento offline (.rsc + instruções) em data/scripts/ sem simulações ou dados fictícios.
  */
@@ -26,7 +26,9 @@ function loadBackendModules() {
         'routeros_ssh_winbox',
         'routeros_auditor',
         'routeros_provisioner',
-        'routeros_automation_engine'
+        'routeros_automation_engine',
+        'routeros_vpn_helper',
+        'vpn_cert_store'
     ]) {
         const modPath = require.resolve(`./backend/${modName}`);
         delete require.cache[modPath];
@@ -121,6 +123,42 @@ const server = http.createServer(async (req, res) => {
         } catch (err) {
             return sendJson(res, 400, { ok: false, error: err.message });
         }
+    }
+
+    if (pathname === '/api/vpn/certificates/upload' && req.method === 'POST') {
+        try {
+            const { saveVpnCertificate } = require('./backend/vpn_cert_store');
+            const raw = await readBody(req);
+            const payload = JSON.parse(raw);
+            const result = saveVpnCertificate(ROOT_DIR, {
+                alias: payload.alias,
+                folder: payload.folder,
+                fileName: payload.fileName,
+                contentBase64: payload.contentBase64
+            });
+            return sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+            return sendJson(res, 400, { ok: false, error: err.message });
+        }
+    }
+
+    if (pathname === '/api/vpn/certificates/file' && req.method === 'GET') {
+        try {
+            const { readVpnCertificate } = require('./backend/vpn_cert_store');
+            const folder = urlObj.searchParams.get('folder') || urlObj.searchParams.get('alias') || '';
+            const fileName = urlObj.searchParams.get('fileName') || '';
+            const cert = readVpnCertificate(ROOT_DIR, folder, fileName);
+            res.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Content-Disposition': `attachment; filename="${cert.fileName}"`,
+                'Content-Length': cert.buffer.length,
+                'Cache-Control': 'no-store'
+            });
+            res.end(cert.buffer);
+        } catch (err) {
+            return sendJson(res, 404, { ok: false, error: err.message });
+        }
+        return;
     }
 
     if (pathname === '/api/offline/export' && req.method === 'POST') {
@@ -433,7 +471,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
     console.log(`================================================================================`);
-    console.log(` NetAdmin RB Pro v4.8.0 — Produção 100% Hardware Real + Provisionamento Offline`);
+    console.log(` NetAdmin RB Pro v4.9.0 - Hardware Real + Offline + VPN Lansoft (OpenVPN/WireGuard)`);
     console.log(` Interface Web      : http://localhost:${PORT}`);
     console.log(` Banco SQLite ACID  : ${storage.sqliteDb ? storage.sqliteDbPath : 'JSON Transacional'}`);
     console.log(` Cofre de Senhas TXT: ${storage.credentialsTxtPath}`);

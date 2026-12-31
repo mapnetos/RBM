@@ -196,9 +196,9 @@ class AuditEngine {
             },
             {
                 fieldKey: 'securityAndFailover',
-                label: 'Failover Netwatch & VPN L2TP',
-                localValue: `Netwatch: ${(eq.netwatchConfig && eq.netwatchConfig.host) || '8.8.8.8'} | VPN: ${eq.vpnLansoft ? 'Ativa' : 'Inativa'}`,
-                realValue: `Netwatch: ${rbReal.netwatchConfigured ? ((rbReal.netwatchConfig && rbReal.netwatchConfig.host) || '8.8.8.8') : 'Ausente'} | VPN: ${rbReal.vpnLansoft ? 'Ativa' : 'Inativa'}`,
+                label: 'Failover Netwatch & VPN Corporativa (OpenVPN/WireGuard)',
+                localValue: `Netwatch: ${(eq.netwatchConfig && eq.netwatchConfig.host) || '8.8.8.8'} | VPN: ${eq.vpnLansoft ? `${String((eq.vpnConfig && eq.vpnConfig.type) || 'openvpn').toUpperCase()} (${(eq.vpnConfig && eq.vpnConfig.connectTo) || '187.49.176.134'})` : 'Inativa'}`,
+                realValue: `Netwatch: ${rbReal.netwatchConfigured ? ((rbReal.netwatchConfig && rbReal.netwatchConfig.host) || '8.8.8.8') : 'Ausente'} | VPN: ${rbReal.vpnLansoft ? `${String((rbReal.vpnConfig && rbReal.vpnConfig.type) || 'openvpn').toUpperCase()} (${(rbReal.vpnConfig && rbReal.vpnConfig.connectTo) || '187.49.176.134'})` : 'Inativa'}`,
                 isMatch: Boolean(rbReal.netwatchConfigured) === Boolean(!eq.netwatchConfig || eq.netwatchConfig.enabled !== false)
             }
         ];
@@ -253,7 +253,17 @@ class AuditEngine {
             dnsServers: rbReal.dnsServers || eq.dnsServers,
             dhcpLeaseTime: rbReal.dhcpLeaseTime || eq.dhcpLeaseTime,
             netwatchConfig: rbReal.netwatchConfig || eq.netwatchConfig,
-            vpnConfig: rbReal.vpnConfig || eq.vpnConfig,
+            vpnConfig: rbReal.vpnConfig
+                ? {
+                    ...(eq.vpnConfig || {}),
+                    ...rbReal.vpnConfig,
+                    password: rbReal.vpnConfig.password || (eq.vpnConfig && eq.vpnConfig.password) || '',
+                    certificateFileName: (eq.vpnConfig && eq.vpnConfig.certificateFileName) || rbReal.vpnConfig.certificateFileName || '',
+                    certificateFolder: (eq.vpnConfig && eq.vpnConfig.certificateFolder) || rbReal.vpnConfig.certificateFolder || '',
+                    certificatePassphrase: (eq.vpnConfig && eq.vpnConfig.certificatePassphrase) || '',
+                    certificateName: rbReal.vpnConfig.certificateName || (eq.vpnConfig && eq.vpnConfig.certificateName) || ''
+                }
+                : eq.vpnConfig,
             portRenaming: rbReal.portRenaming || eq.portRenaming,
             bridgeLanIp: (rbReal.bridgeLanIp && rbReal.bridgeLanIp !== '(ausente)') ? rbReal.bridgeLanIp : eq.bridgeLanIp,
             vlan10AdmIp: (rbReal.vlan10AdmIp && rbReal.vlan10AdmIp !== '(ausente)') ? rbReal.vlan10AdmIp : eq.vlan10AdmIp,

@@ -13,7 +13,7 @@ class DatabaseManager {
         this.transactionLock = false;
 
         this.state = {
-            version: '4.8.0',
+            version: '4.9.0',
             lastTransactionId: null,
             updatedAt: new Date().toISOString(),
             equipments: [],
@@ -407,11 +407,40 @@ class DatabaseManager {
         };
 
         const rawVpn = (payload.vpnConfig && typeof payload.vpnConfig === 'object') ? payload.vpnConfig : {};
+        const vpnType = String(rawVpn.type || 'openvpn').toLowerCase() === 'wireguard' ? 'wireguard' : 'openvpn';
+        const hasExplicitVpnType = Boolean(rawVpn.type);
+        let vpnConnectTo = String(rawVpn.connectTo || '187.49.176.134').trim() || '187.49.176.134';
+        // Migração suave: cadastros antigos sem "type" que estavam com o DNS padrão antigo passam a iniciar com o IP atual da Lansoft.
+        if (!hasExplicitVpnType && vpnConnectTo.toLowerCase() === 'vpn.lansoft.com.br') {
+            vpnConnectTo = '187.49.176.134';
+        }
+        const certFileName = String(rawVpn.certificateFileName || '').trim();
         const vpnConfig = {
             enabled: payload.vpnLansoft !== undefined ? Boolean(payload.vpnLansoft) : (rawVpn.enabled !== undefined ? Boolean(rawVpn.enabled) : true),
-            name: String(rawVpn.name || 'vpn-lansoft').trim(),
-            connectTo: String(rawVpn.connectTo || 'vpn.lansoft.com.br').trim(),
-            user: String(rawVpn.user || `rb-${alias}`).trim()
+            type: vpnType,
+            name: String(rawVpn.name || (vpnType === 'wireguard' ? 'wg-lansoft' : 'vpn-lansoft')).trim(),
+            connectTo: vpnConnectTo,
+            port: String(rawVpn.port || (vpnType === 'wireguard' ? '51820' : '1195')).trim(),
+            mode: ['ip', 'tap'].includes(String(rawVpn.mode || '').toLowerCase()) ? String(rawVpn.mode).toLowerCase() : 'ip',
+            user: String(rawVpn.user || 'ary').trim(),
+            password: rawVpn.password !== undefined ? String(rawVpn.password) : '',
+            profile: String(rawVpn.profile || 'default').trim(),
+            certificateFileName: certFileName,
+            certificateFolder: String(rawVpn.certificateFolder || '').trim(),
+            certificateName: String(rawVpn.certificateName || (certFileName ? certFileName.replace(/\.[^.]+$/, '') : '')).trim(),
+            certificatePassphrase: rawVpn.certificatePassphrase !== undefined ? String(rawVpn.certificatePassphrase) : '',
+            verifyServerCertificate: Boolean(rawVpn.verifyServerCertificate),
+            auth: String(rawVpn.auth || 'sha1').trim().toLowerCase(),
+            cipher: String(rawVpn.cipher || 'aes256').trim().toLowerCase(),
+            usePeerDns: rawVpn.usePeerDns !== undefined ? Boolean(rawVpn.usePeerDns) : true,
+            addDefaultRoute: Boolean(rawVpn.addDefaultRoute),
+            wgPrivateKey: String(rawVpn.wgPrivateKey || '').trim(),
+            wgAddress: String(rawVpn.wgAddress || '').trim(),
+            wgPeerPublicKey: String(rawVpn.wgPeerPublicKey || '').trim(),
+            wgPresharedKey: String(rawVpn.wgPresharedKey || '').trim(),
+            wgAllowedAddress: String(rawVpn.wgAllowedAddress || '0.0.0.0/0').trim() || '0.0.0.0/0',
+            wgPersistentKeepalive: String(rawVpn.wgPersistentKeepalive || '25s').trim() || '25s',
+            wgListenPort: String(rawVpn.wgListenPort || '').trim()
         };
 
         const rawPortRenaming = (payload.portRenaming && typeof payload.portRenaming === 'object') ? payload.portRenaming : {};

@@ -2,6 +2,7 @@
 data/senhas_provisionadas.txt
 data/rbm.sqlite
 data/rbm_db.json
+data/certificados/
 data/scripts/*
 !data/scripts/.gitkeep
 data/data/

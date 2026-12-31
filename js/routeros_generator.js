@@ -7,7 +7,7 @@
 
 class RouterOSGenerator {
     static get VERSION() {
-        return '4.8.0';
+        return '4.9.0';
     }
 
     // =========================================================================
@@ -50,6 +50,56 @@ class RouterOSGenerator {
             .replace(/^_+|_+$/g, '')
             .toLowerCase();
         return token || 'rb';
+    }
+
+    static sanitizeCertFolder(alias) {
+        const clean = String(alias || 'equipamento')
+            .trim()
+            .replace(/[^a-zA-Z0-9._-]+/g, '_')
+            .replace(/^_+|_+$/g, '');
+        return clean || 'equipamento';
+    }
+
+    /**
+     * Normaliza a configuração da VPN Corporativa Lansoft (OpenVPN com certificado ou WireGuard).
+     */
+    static normalizeVpnConfig(equipment = {}) {
+        const raw = (equipment.vpnConfig && typeof equipment.vpnConfig === 'object') ? equipment.vpnConfig : {};
+        const alias = String(equipment.companyAlias || 'rb').trim().toLowerCase().replace(/\s+/g, '-');
+        const type = String(raw.type || 'openvpn').toLowerCase() === 'wireguard' ? 'wireguard' : 'openvpn';
+        const hasExplicitType = Boolean(raw.type);
+        let connectTo = String(raw.connectTo || '187.49.176.134').trim() || '187.49.176.134';
+        if (!hasExplicitType && connectTo.toLowerCase() === 'vpn.lansoft.com.br') {
+            connectTo = '187.49.176.134';
+        }
+        const certFileName = String(raw.certificateFileName || '').trim();
+        return {
+            enabled: equipment.vpnLansoft !== undefined ? Boolean(equipment.vpnLansoft) : (raw.enabled !== undefined ? Boolean(raw.enabled) : true),
+            type,
+            name: String(raw.name || (type === 'wireguard' ? 'wg-lansoft' : 'vpn-lansoft')).trim(),
+            connectTo,
+            port: String(raw.port || (type === 'wireguard' ? '51820' : '1195')).trim(),
+            mode: ['ip', 'tap'].includes(String(raw.mode || '').toLowerCase()) ? String(raw.mode).toLowerCase() : 'ip',
+            user: String(raw.user || 'ary').trim(),
+            password: raw.password !== undefined ? String(raw.password) : '',
+            profile: String(raw.profile || 'default').trim(),
+            certificateFileName: certFileName,
+            certificateFolder: String(raw.certificateFolder || this.sanitizeCertFolder(equipment.companyAlias || 'equipamento')).trim(),
+            certificateName: String(raw.certificateName || (certFileName ? certFileName.replace(/\.[^.]+$/, '') : '')).trim(),
+            certificatePassphrase: raw.certificatePassphrase !== undefined ? String(raw.certificatePassphrase) : '',
+            verifyServerCertificate: Boolean(raw.verifyServerCertificate),
+            auth: String(raw.auth || 'sha1').trim().toLowerCase(),
+            cipher: String(raw.cipher || 'aes256').trim().toLowerCase(),
+            usePeerDns: raw.usePeerDns !== undefined ? Boolean(raw.usePeerDns) : true,
+            addDefaultRoute: Boolean(raw.addDefaultRoute),
+            wgPrivateKey: String(raw.wgPrivateKey || '').trim(),
+            wgAddress: String(raw.wgAddress || '').trim(),
+            wgPeerPublicKey: String(raw.wgPeerPublicKey || '').trim(),
+            wgPresharedKey: String(raw.wgPresharedKey || '').trim(),
+            wgAllowedAddress: String(raw.wgAllowedAddress || '0.0.0.0/0').trim() || '0.0.0.0/0',
+            wgPersistentKeepalive: String(raw.wgPersistentKeepalive || '25s').trim() || '25s',
+            wgListenPort: String(raw.wgListenPort || '').trim()
+        };
     }
 
     // =========================================================================
@@ -730,22 +780,36 @@ class RouterOSGenerator {
         }
 
         // -------------------------------------------------------------------------
-        // ETAPA 8: Failover (Netwatch), VPN L2TP e Backup Final
+        // ETAPA 8: Failover (Netwatch), VPN Corporativa Lansoft (OpenVPN/WireGuard) e Backup Final
         // -------------------------------------------------------------------------
         const step8Commands = [
             `# ==============================================================================`,
-            `# ETAPA 8: FAILOVER AUTOMATICO (NETWATCH), VPN L2TP E BACKUP FINAL`,
+            `# ETAPA 8: FAILOVER AUTOMATICO (NETWATCH), VPN CORPORATIVA LANSOFT E BACKUP FINAL`,
             `# ==============================================================================`
         ];
 
-        const vpnCfg = (equipment.vpnConfig && typeof equipment.vpnConfig === 'object')
-            ? equipment.vpnConfig
-            : { enabled: Boolean(equipment.vpnLansoft), name: 'vpn-lansoft', connectTo: 'vpn.lansoft.com.br', user: `rb-${alias.toLowerCase()}` };
-
-        if (equipment.vpnLansoft || vpnCfg.enabled) {
+        const vpnCfg = this.normalizeVpnConfig(equipment);
+        const vpnEnabled = Boolean(equipment.vpnLansoft || vpnCfg.enabled);
+        if (vpnEnabled && vpnCfg.type === 'openvpn') {
+            step8Commands.push(`# VPN Corporativa Lansoft - OpenVPN (certificado + ovpn-client)`);
+            const certFileName = vpnCfg.certificateFileName;
+            const certName = vpnCfg.certificateName || (certFileName ? certFileName.replace(/\.[^.]+$/, '') : '');
+            if (certFileName) {
+                step8Commands.push(`# PRE-REQUISITO OPENVPN: enviar o arquivo de certificado "${certFileName}" para Files da RB antes do /import`);
+                const passPart = vpnCfg.certificatePassphrase ? ` passphrase=${this.q(vpnCfg.certificatePassphrase)}` : '';
+                step8Commands.push(`/certificate import file-name=${this.q(certFileName)}${passPart}`);
+                const baseCert = certFileName.replace(/\.[^.]+$/, '');
+                step8Commands.push(`:if ([:len [/certificate find name=${this.q(certName)}]] = 0) do={ /certificate set [find name~${this.q(baseCert)}] name=${this.q(certName)} }`);
+            }
             step8Commands.push(
-                `# Configuracao de Interface VPN Corporativa Lansoft`,
-                `/interface l2tp-client add name=${this.rosVal(vpnCfg.name || 'vpn-lansoft')} connect-to=${this.rosVal(vpnCfg.connectTo || 'vpn.lansoft.com.br')} user=${this.q(vpnCfg.user || `rb-${alias.toLowerCase()}`)} password=${this.q(lansoftPass)} disabled=no comment=${this.q('Tunel de Gerencia VPN Lansoft')}`
+                `/interface ovpn-client add name=${this.rosVal(vpnCfg.name)} connect-to=${this.rosVal(vpnCfg.connectTo)} port=${this.rosVal(vpnCfg.port)} mode=${this.rosVal(vpnCfg.mode)} user=${this.q(vpnCfg.user)} password=${this.q(vpnCfg.password)} profile=${this.rosVal(vpnCfg.profile)} certificate=${this.rosVal(certName)} verify-server-certificate=${vpnCfg.verifyServerCertificate ? 'yes' : 'no'} auth=${this.rosVal(vpnCfg.auth)} cipher=${this.rosVal(vpnCfg.cipher)} use-peer-dns=${vpnCfg.usePeerDns ? 'yes' : 'no'} add-default-route=${vpnCfg.addDefaultRoute ? 'yes' : 'no'} disabled=no comment=${this.q('VPN Corporativa Lansoft (OpenVPN)')}`
+            );
+        } else if (vpnEnabled && vpnCfg.type === 'wireguard') {
+            step8Commands.push(
+                `# VPN Corporativa Lansoft - WireGuard (requer RouterOS v7)`,
+                `/interface wireguard add name=${this.rosVal(vpnCfg.name)} private-key=${this.q(vpnCfg.wgPrivateKey)}${vpnCfg.wgListenPort ? ` listen-port=${this.rosVal(vpnCfg.wgListenPort)}` : ''} disabled=no comment=${this.q('VPN Corporativa Lansoft (WireGuard)')}`,
+                `/ip address add address=${this.rosVal(vpnCfg.wgAddress)} interface=${this.rosVal(vpnCfg.name)} comment=${this.q('Endereco VPN WireGuard Lansoft')}`,
+                `/interface wireguard peers add interface=${this.rosVal(vpnCfg.name)} public-key=${this.q(vpnCfg.wgPeerPublicKey)}${vpnCfg.wgPresharedKey ? ` preshared-key=${this.q(vpnCfg.wgPresharedKey)}` : ''} endpoint-address=${this.rosVal(vpnCfg.connectTo)} endpoint-port=${this.rosVal(vpnCfg.port)} allowed-address=${this.rosVal(vpnCfg.wgAllowedAddress)} persistent-keepalive=${this.rosVal(vpnCfg.wgPersistentKeepalive)} disabled=no comment=${this.q('Peer Lansoft WireGuard')}`
             );
         }
 
@@ -824,11 +888,17 @@ class RouterOSGenerator {
             {
                 stepNumber: 8,
                 code: 'ETAPA_8_FAILOVER_NETWATCH_BACKUP',
-                title: '8. Failover (Netwatch), VPN L2TP e Backup Final',
-                description: 'Configura VPN L2TP (se ativa), monitoramento Netwatch e salva backup provisionamento_concluido.backup.',
+                title: '8. Failover (Netwatch), VPN Corporativa Lansoft (OpenVPN/WireGuard) e Backup Final',
+                description: 'Configura VPN Corporativa Lansoft (OpenVPN com certificado ou WireGuard), monitoramento Netwatch e salva backup provisionamento_concluido.backup.',
                 commands: step8Commands
             }
         ];
+
+        const certHeaderLines = [];
+        if (vpnEnabled && vpnCfg.type === 'openvpn' && vpnCfg.certificateFileName) {
+            certHeaderLines.push(`# OPENVPN: envie tambem o certificado "${vpnCfg.certificateFileName}" para Files da RB antes do /import.`);
+            certHeaderLines.push(`# Certificado sera importado como "${vpnCfg.certificateName || vpnCfg.certificateFileName.replace(/\.[^.]+$/, '')}" e usado no /interface ovpn-client.`);
+        }
 
         const fullScript = [
             `# ==============================================================================`,
@@ -842,6 +912,7 @@ class RouterOSGenerator {
             `#   /system reset-configuration no-defaults=yes skip-backup=yes`,
             `# Depois do reboot, envie este arquivo via WinBox > Files e execute:`,
             `#   /import file-name=${scriptFileName}`,
+            ...certHeaderLines,
             `# O comando de reset NAO esta incluido neste arquivo para nao interromper a importacao.`,
             `# ==============================================================================`,
             ``,
@@ -865,6 +936,8 @@ class RouterOSGenerator {
             dhcpTargets: allDhcpTargets,
             firewallRules: fwRules,
             attachedRoutinesCount: attachedRoutines.length,
+            vpnConfig: vpnCfg,
+            vpnEnabled,
             generatedAt,
             generatedAtStr,
             scriptFileName,
@@ -901,7 +974,13 @@ class RouterOSGenerator {
         lines.push('| :--- | :--- | :--- |');
         lines.push(`| \`admin\` | \`${plan.adminPassword}\` | Administrador padrao provisionado |`);
         lines.push(`| \`Lansoft\` | \`${plan.lansoftPassword}\` | Usuario corporativo (grupo full) |`);
-        lines.push(`| VPN L2TP (\`vpn-lansoft\`) | \`${plan.lansoftPassword}\` | Usada se a VPN corporativa estiver ativa |`);
+        if (plan.vpnEnabled && plan.vpnConfig) {
+            if (plan.vpnConfig.type === 'wireguard') {
+                lines.push(`| VPN WireGuard (\`${plan.vpnConfig.name}\`) | Endpoint \`${plan.vpnConfig.connectTo}:${plan.vpnConfig.port}\` | IP da interface \`${plan.vpnConfig.wgAddress || 'N/I'}\` (requer RouterOS v7) |`);
+            } else {
+                lines.push(`| VPN OpenVPN (\`${plan.vpnConfig.name}\`) | \`${plan.vpnConfig.connectTo}:${plan.vpnConfig.port}\` | User \`${plan.vpnConfig.user}\` • Certificado \`${plan.vpnConfig.certificateName || plan.vpnConfig.certificateFileName || 'N/I'}\` |`);
+            }
+        }
         lines.push('');
         lines.push('## 2. Resumo da configuracao que sera replicada (8 Etapas Oficiais)');
         lines.push('');
@@ -915,7 +994,7 @@ class RouterOSGenerator {
         lines.push(`5. **WAN / Rotas:** WAN principal na porta \`${plan.mainPort}\`, backup na porta \`${plan.backupPort}\`, DNS \`${plan.dnsServers}\`, lease DHCP \`${plan.dhcpLeaseTime}\`.`);
         lines.push(`6. **Firewall/NAT:** ${plan.firewallRules.length} regra(s) declarada(s) nas posicoes configuradas (TOP / 1..N / BOTTOM), emitidas na ordem final exata. Rotinas vinculadas: ${plan.attachedRoutinesCount}.`);
         lines.push(`7. **DHCP:** ${plan.dhcpTargets.length > 0 ? plan.dhcpTargets.map(d => `${d.name} [${d.ipDetails.poolRange}]`).join(', ') : 'nenhum servidor DHCP (pools definidos como -)'}.`);
-        lines.push('8. **Failover / VPN / Backup:** Netwatch, VPN L2TP (se ativa) e backup final `provisionamento_concluido.backup`.');
+        lines.push(`8. **Failover / VPN / Backup:** Netwatch, ${plan.vpnEnabled && plan.vpnConfig ? `VPN Corporativa Lansoft (${plan.vpnConfig.type === 'wireguard' ? 'WireGuard' : 'OpenVPN'})` : 'VPN desativada'} e backup final \`provisionamento_concluido.backup\`.`);
         lines.push('');
         lines.push('## 3. Pre-requisitos');
         lines.push('');
@@ -948,10 +1027,16 @@ class RouterOSGenerator {
         lines.push(`2. Localize a RB pelo MAC \`${equipment.mac || 'N/I'}\` (ou pelo MAC da porta onde o cabo esta conectado) e clique no MAC.`);
         lines.push('3. Faca login com usuario `admin` e senha **em branco** (RB recem-resetada).');
         lines.push('');
-        lines.push('### Passo 4 — Enviar o script para a RB');
+        lines.push('### Passo 4 — Enviar o script e arquivos de apoio para a RB');
         lines.push(`1. No WinBox, abra **Files**.`);
-        lines.push(`2. Arraste o arquivo \`${scriptName}\` do seu computador para a janela **Files** da RB (raiz do armazenamento).`);
-        lines.push('3. Aguarde o termino da transferencia (o arquivo deve aparecer na lista com tamanho > 0).');
+        const openVpnCertName = plan.vpnEnabled && plan.vpnConfig && plan.vpnConfig.type === 'openvpn' ? plan.vpnConfig.certificateFileName : '';
+        if (openVpnCertName) {
+            lines.push(`2. Arraste para a janela **Files** da RB (raiz do armazenamento) o script \`${scriptName}\` E o certificado OpenVPN \`${openVpnCertName}\` (o certificado fica salvo em \`data/certificados/${plan.vpnConfig.certificateFolder || plan.alias}/\`).`);
+            lines.push('3. Aguarde o termino das transferencias (os arquivos devem aparecer na lista com tamanho > 0). Sem o certificado em Files, o comando `/certificate import` da Etapa 8 falhara.');
+        } else {
+            lines.push(`2. Arraste o arquivo \`${scriptName}\` do seu computador para a janela **Files** da RB (raiz do armazenamento).`);
+            lines.push('3. Aguarde o termino da transferencia (o arquivo deve aparecer na lista com tamanho > 0).');
+        }
         lines.push('');
         lines.push('### Passo 5 — Importar o script (execucao das 8 Etapas)');
         lines.push('Abra **New Terminal** no WinBox e execute:');
@@ -977,6 +1062,10 @@ class RouterOSGenerator {
         lines.push('/ip pool print');
         lines.push('/ip dhcp-server print');
         lines.push('/tool netwatch print');
+        lines.push('/certificate print');
+        lines.push('/interface ovpn-client print');
+        lines.push('/interface wireguard print');
+        lines.push('/interface wireguard peers print');
         lines.push('/file print');
         lines.push('```');
         lines.push('Confira tambem:');
@@ -997,6 +1086,8 @@ class RouterOSGenerator {
         lines.push('- **Erro de interface inexistente:** modelos com menos de 5 portas (ex.: hEX com 2 ou 5 portas) podem ignorar portas nao existentes; o script possui guardas para renomeacao/portas, mas ajude a evitar referencias a portas ausentes no cadastro.');
         lines.push('- **Erro de sintaxe no `/import`:** garanta que o arquivo foi transferido como `.rsc` texto (sem alteracoes) e que a RB foi resetada com `no-defaults=yes` antes da importacao.');
         lines.push('- **Nao conectou apos o reset:** use sempre o MAC em **Neighbors** (o IP `192.168.88.1` nao existe apos `no-defaults=yes`).');
+        lines.push('- **WireGuard nao configurou:** confirme que a RB esta no RouterOS v7 (WireGuard nao existe no RouterOS v6) e que as chaves/IP foram preenchidos corretamente.');
+        lines.push('- **OpenVPN nao conectou:** confirme que o arquivo do certificado foi enviado em **Files** com o nome exato, importado em `/certificate print` com o nome configurado e que porta/usuario/auth/cipher conferem com o servidor Lansoft.');
         lines.push('- **Reverter tudo:** restaure o backup preventivo do Passo 1 via **Files > backup_antes_offline.backup > Restore** ou faca novo reset de fabrica.');
         lines.push('');
         lines.push(`## 6. Comandos rapidos de copia`);
@@ -1021,6 +1112,15 @@ class RouterOSGenerator {
         const resetCommand = '/system reset-configuration no-defaults=yes skip-backup=yes';
         const importCommand = `/import file-name=${scriptFileName}`;
         const instructionsContent = this.buildOfflineInstructions(plan, equipment);
+        const vpnCfg = plan.vpnConfig || this.normalizeVpnConfig(equipment);
+        const hasOpenVpnCert = plan.vpnEnabled && vpnCfg.type === 'openvpn' && vpnCfg.certificateFileName;
+        const offlineCertificate = hasOpenVpnCert ? {
+            fileName: vpnCfg.certificateFileName,
+            certificateName: vpnCfg.certificateName || vpnCfg.certificateFileName.replace(/\.[^.]+$/, ''),
+            folder: vpnCfg.certificateFolder || this.sanitizeCertFolder(plan.alias),
+            relativePath: `data/certificados/${vpnCfg.certificateFolder || this.sanitizeCertFolder(plan.alias)}/${vpnCfg.certificateFileName}`,
+            downloadUrl: `/api/vpn/certificates/file?folder=${encodeURIComponent(vpnCfg.certificateFolder || this.sanitizeCertFolder(plan.alias))}&fileName=${encodeURIComponent(vpnCfg.certificateFileName)}`
+        } : null;
 
         return {
             ...plan,
@@ -1033,7 +1133,8 @@ class RouterOSGenerator {
                 resetCommand,
                 importCommand,
                 scriptContent: plan.fullScript,
-                instructionsContent
+                instructionsContent,
+                certificate: offlineCertificate
             }
         };
     }

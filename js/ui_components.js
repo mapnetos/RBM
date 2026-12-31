@@ -18,6 +18,8 @@ class UIComponents {
         this.commandEditorInputsCache = [];
         this.activeOfflineEquipmentId = null;
         this.activeOfflinePackage = null;
+        this.pendingVpnCertificate = null;
+        this._lastVpnType = 'openvpn';
     }
 
     init() {
@@ -354,7 +356,8 @@ class UIComponents {
                 return `<span class="bg-cyan-500/10 text-cyan-300 text-[11px] px-2 py-0.5 rounded-full border border-cyan-500/25" title="VLAN ID ${iface.vlanId} | IP: ${iface.ip} | Pool: ${iface.dhcpPool} | Sai por: ${iface.parentInterface}">${iface.name} (ID ${iface.vlanId} • ${iface.ip} • Pool:${iface.dhcpPool || '-'})</span>`;
             }).join(' ');
             if (eq.vpnLansoft) {
-                vlanBadges += ` <span class="bg-emerald-500/10 text-emerald-300 text-[11px] px-2 py-0.5 rounded-full border border-emerald-500/20">VPN Lansoft</span>`;
+                const vpnTypeLabel = String((eq.vpnConfig && eq.vpnConfig.type) || 'openvpn').toLowerCase() === 'wireguard' ? 'WireGuard' : 'OpenVPN';
+                vlanBadges += ` <span class="bg-emerald-500/10 text-emerald-300 text-[11px] px-2 py-0.5 rounded-full border border-emerald-500/20">VPN Lansoft (${vpnTypeLabel})</span>`;
             }
 
             let linksInfo = '';
@@ -979,6 +982,184 @@ class UIComponents {
         container.appendChild(div);
     }
 
+    _getVpnFormDefaults() {
+        return {
+            enabled: true,
+            type: 'openvpn',
+            name: 'vpn-lansoft',
+            connectTo: '187.49.176.134',
+            port: '1195',
+            mode: 'ip',
+            user: 'ary',
+            password: '',
+            profile: 'default',
+            certificateFileName: '',
+            certificateFolder: '',
+            certificateName: '',
+            certificatePassphrase: '',
+            verifyServerCertificate: false,
+            auth: 'sha1',
+            cipher: 'aes256',
+            usePeerDns: true,
+            addDefaultRoute: false,
+            wgPrivateKey: '',
+            wgAddress: '',
+            wgPeerPublicKey: '',
+            wgPresharedKey: '',
+            wgAllowedAddress: '0.0.0.0/0',
+            wgPersistentKeepalive: '25s',
+            wgListenPort: ''
+        };
+    }
+
+    _normalizeAliasForFolder(alias) {
+        return String(alias || 'equipamento').trim().toUpperCase().replace(/\s+/g, '-');
+    }
+
+    populateVpnForm(vpnCfg = {}, options = {}) {
+        const defaults = this._getVpnFormDefaults();
+        const cfg = { ...defaults, ...(vpnCfg && typeof vpnCfg === 'object' ? vpnCfg : {}) };
+        const type = cfg.type === 'wireguard' ? 'wireguard' : 'openvpn';
+
+        const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.value = val === undefined || val === null ? '' : String(val);
+        };
+        const setChk = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.checked = Boolean(val);
+        };
+
+        const typeEl = document.getElementById('eq-vpn-type');
+        if (typeEl) typeEl.value = type;
+        setVal('eq-vpn-name', cfg.name);
+        setVal('eq-vpn-server', cfg.connectTo);
+        setVal('eq-vpn-port', cfg.port);
+        setVal('eq-vpn-mode', cfg.mode);
+        setVal('eq-vpn-user', cfg.user);
+        setVal('eq-vpn-password', cfg.password);
+        setVal('eq-vpn-profile', cfg.profile);
+        setVal('eq-vpn-auth', cfg.auth);
+        setVal('eq-vpn-cipher', cfg.cipher);
+        setChk('eq-vpn-verify-cert', cfg.verifyServerCertificate);
+        setChk('eq-vpn-peer-dns', cfg.usePeerDns);
+        setChk('eq-vpn-default-route', cfg.addDefaultRoute);
+        setVal('eq-vpn-cert-pass', cfg.certificatePassphrase);
+        setVal('eq-vpn-wg-private-key', cfg.wgPrivateKey);
+        setVal('eq-vpn-wg-address', cfg.wgAddress);
+        setVal('eq-vpn-wg-peer-public-key', cfg.wgPeerPublicKey);
+        setVal('eq-vpn-wg-preshared-key', cfg.wgPresharedKey);
+        setVal('eq-vpn-wg-allowed', cfg.wgAllowedAddress || '0.0.0.0/0');
+        setVal('eq-vpn-wg-keepalive', cfg.wgPersistentKeepalive || '25s');
+        setVal('eq-vpn-wg-listen-port', cfg.wgListenPort || '');
+
+        if (options.preserveCertificate) {
+            // Mantém o arquivo local já anexado ao importar estado de uma RB que não possui o arquivo físico.
+            if (cfg.certificateName) setVal('eq-vpn-cert-name', cfg.certificateName);
+        } else {
+            setVal('eq-vpn-cert-existing', cfg.certificateFileName);
+            setVal('eq-vpn-cert-folder', cfg.certificateFolder);
+            setVal('eq-vpn-cert-name', cfg.certificateName);
+            const fileInput = document.getElementById('eq-vpn-cert-file');
+            if (fileInput) fileInput.value = '';
+            this.pendingVpnCertificate = null;
+        }
+        if (options.clearPending !== false) this.pendingVpnCertificate = null;
+        this._lastVpnType = type;
+        this.onVpnTypeChanged();
+        this.updateVpnCertificateStatus();
+    }
+
+    onVpnTypeChanged() {
+        const typeEl = document.getElementById('eq-vpn-type');
+        const type = typeEl ? typeEl.value : 'openvpn';
+        const openPanel = document.getElementById('eq-vpn-openvpn-panel');
+        const wgPanel = document.getElementById('eq-vpn-wireguard-panel');
+        if (openPanel) openPanel.classList.toggle('hidden', type === 'wireguard');
+        if (wgPanel) wgPanel.classList.toggle('hidden', type !== 'wireguard');
+
+        const nameEl = document.getElementById('eq-vpn-name');
+        const portEl = document.getElementById('eq-vpn-port');
+        const prev = this._lastVpnType || 'openvpn';
+        if (prev !== type) {
+            if (nameEl && (!nameEl.value.trim() || nameEl.value.trim() === 'vpn-lansoft' || nameEl.value.trim() === 'wg-lansoft')) {
+                nameEl.value = type === 'wireguard' ? 'wg-lansoft' : 'vpn-lansoft';
+            }
+            if (portEl && (!portEl.value.trim() || portEl.value.trim() === '1195' || portEl.value.trim() === '51820')) {
+                portEl.value = type === 'wireguard' ? '51820' : '1195';
+            }
+        }
+        this._lastVpnType = type;
+        this.updateVpnCertificateStatus();
+    }
+
+    updateVpnCertificateStatus() {
+        const statusEl = document.getElementById('eq-vpn-cert-status');
+        if (!statusEl) return;
+        const esc = (v) => this._escapeHtml(v);
+        const alias = this._normalizeAliasForFolder(document.getElementById('companyAlias')?.value || 'equipamento');
+        const existing = (document.getElementById('eq-vpn-cert-existing')?.value || '').trim();
+        const existingFolder = (document.getElementById('eq-vpn-cert-folder')?.value || '').trim() || alias;
+        if (this.pendingVpnCertificate) {
+            statusEl.innerHTML = `<span class="text-amber-300">Arquivo selecionado: <strong>${esc(this.pendingVpnCertificate.fileName)}</strong> (${Math.max(1, Math.round(this.pendingVpnCertificate.size / 1024))} KB). Será salvo em <code>data/certificados/${esc(alias)}/</code> ao salvar o cadastro.</span>`;
+        } else if (existing) {
+            statusEl.innerHTML = `<span class="text-emerald-300">Certificado anexado: <strong>${esc(existing)}</strong> — pasta local <code>data/certificados/${esc(existingFolder)}/</code></span>`;
+        } else {
+            statusEl.innerHTML = '<span class="text-gray-400">Nenhum certificado anexado. (Obrigatório para VPN OpenVPN; armazenado em uma pasta com o nome da empresa/equipamento)</span>';
+        }
+    }
+
+    onVpnCertificateFileSelected(input) {
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+            this.showToast('Arquivo de certificado muito grande (limite 2 MB).', 'error');
+            input.value = '';
+            return;
+        }
+        const statusEl = document.getElementById('eq-vpn-cert-status');
+        if (statusEl) statusEl.innerHTML = `<span class="text-amber-300">Lendo arquivo ${this._escapeHtml(file.name)}...</span>`;
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = String(reader.result || '');
+            const base64 = result.includes(',') ? result.substring(result.indexOf(',') + 1) : '';
+            if (!base64) {
+                this.showToast('Não foi possível ler o arquivo de certificado selecionado.', 'error');
+                return;
+            }
+            this.pendingVpnCertificate = { fileName: file.name, size: file.size, base64 };
+            const certNameEl = document.getElementById('eq-vpn-cert-name');
+            if (certNameEl) {
+                const derived = file.name.replace(/\.[^.]+$/, '');
+                if (!certNameEl.value.trim() || certNameEl.value.trim() === 'fbclientes-cert') {
+                    certNameEl.value = derived;
+                }
+            }
+            this.updateVpnCertificateStatus();
+            this.showToast(`Certificado "${file.name}" pronto para ser salvo na pasta do equipamento.`);
+        };
+        reader.onerror = () => {
+            this.pendingVpnCertificate = null;
+            this.updateVpnCertificateStatus();
+            this.showToast('Falha ao ler o arquivo de certificado.', 'error');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    clearVpnCertificateSelection() {
+        this.pendingVpnCertificate = null;
+        const fileInput = document.getElementById('eq-vpn-cert-file');
+        if (fileInput) fileInput.value = '';
+        const existingEl = document.getElementById('eq-vpn-cert-existing');
+        if (existingEl) existingEl.value = '';
+        const folderEl = document.getElementById('eq-vpn-cert-folder');
+        if (folderEl) folderEl.value = '';
+        const nameEl = document.getElementById('eq-vpn-cert-name');
+        if (nameEl) nameEl.value = '';
+        this.updateVpnCertificateStatus();
+        this.showToast('Certificado removido do formulário. Salve o cadastro para confirmar.', 'info');
+    }
+
     openModalForCreate() {
         document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-microchip text-blue-500 mr-2"></i> Cadastrar Equipamento RouterBoard';
         document.getElementById('rb-form').reset();
@@ -1037,9 +1218,7 @@ class UIComponents {
         document.getElementById('eq-netwatch-host').value = '8.8.8.8';
         document.getElementById('eq-netwatch-interval').value = '00:00:10';
         document.getElementById('eq-netwatch-timeout').value = '1s';
-        document.getElementById('eq-vpn-name').value = 'vpn-lansoft';
-        document.getElementById('eq-vpn-server').value = 'vpn.lansoft.com.br';
-        document.getElementById('eq-vpn-user').value = '';
+        this.populateVpnForm(this._getVpnFormDefaults());
         document.getElementById('eq-port-renaming-enabled').checked = true;
         document.getElementById('eq-port-ether1').value = 'ether1-WAN1';
         document.getElementById('eq-port-ether2').value = 'ether2-WAN2';
@@ -1117,9 +1296,7 @@ class UIComponents {
         document.getElementById('eq-netwatch-host').value = adv.netwatchConfig.host || '8.8.8.8';
         document.getElementById('eq-netwatch-interval').value = adv.netwatchConfig.interval || '00:00:10';
         document.getElementById('eq-netwatch-timeout').value = adv.netwatchConfig.timeout || '1s';
-        document.getElementById('eq-vpn-name').value = adv.vpnConfig.name || 'vpn-lansoft';
-        document.getElementById('eq-vpn-server').value = adv.vpnConfig.connectTo || 'vpn.lansoft.com.br';
-        document.getElementById('eq-vpn-user').value = adv.vpnConfig.user || `rb-${(eq.companyAlias || 'rb').toLowerCase()}`;
+        this.populateVpnForm(adv.vpnConfig);
         document.getElementById('eq-port-renaming-enabled').checked = Boolean(adv.portRenaming.enabled);
         document.getElementById('eq-port-ether1').value = adv.portRenaming.ether1 || 'ether1-WAN1';
         document.getElementById('eq-port-ether2').value = adv.portRenaming.ether2 || 'ether2-WAN2';
@@ -1217,9 +1394,7 @@ class UIComponents {
 
             if (live.vpnConfig) {
                 document.getElementById('vpnLansoft').checked = Boolean(live.vpnConfig.enabled);
-                document.getElementById('eq-vpn-name').value = live.vpnConfig.name || 'vpn-lansoft';
-                document.getElementById('eq-vpn-server').value = live.vpnConfig.connectTo || 'vpn.lansoft.com.br';
-                document.getElementById('eq-vpn-user').value = live.vpnConfig.user || '';
+                this.populateVpnForm(live.vpnConfig, { preserveCertificate: true, clearPending: false });
             }
 
             if (live.portRenaming) {
@@ -1346,11 +1521,94 @@ class UIComponents {
             upScript: '/ip route enable [find comment="LinkPrincipal"]',
             downScript: '/ip route disable [find comment="LinkPrincipal"]'
         };
+        const vpnType = (document.getElementById('eq-vpn-type')?.value || 'openvpn').trim().toLowerCase() === 'wireguard' ? 'wireguard' : 'openvpn';
+        const vpnName = (document.getElementById('eq-vpn-name')?.value || (vpnType === 'wireguard' ? 'wg-lansoft' : 'vpn-lansoft')).trim();
+        const vpnServer = (document.getElementById('eq-vpn-server')?.value || '187.49.176.134').trim();
+        const vpnPort = (document.getElementById('eq-vpn-port')?.value || (vpnType === 'wireguard' ? '51820' : '1195')).trim();
+        const vpnMode = (document.getElementById('eq-vpn-mode')?.value || 'ip').trim().toLowerCase();
+        const vpnUser = (document.getElementById('eq-vpn-user')?.value || 'ary').trim();
+        const vpnPassword = document.getElementById('eq-vpn-password')?.value || '';
+        const vpnProfile = (document.getElementById('eq-vpn-profile')?.value || 'default').trim();
+        const vpnAuth = (document.getElementById('eq-vpn-auth')?.value || 'sha1').trim().toLowerCase();
+        const vpnCipher = (document.getElementById('eq-vpn-cipher')?.value || 'aes256').trim().toLowerCase();
+        const vpnVerifyCert = Boolean(document.getElementById('eq-vpn-verify-cert')?.checked);
+        const vpnPeerDns = Boolean(document.getElementById('eq-vpn-peer-dns')?.checked);
+        const vpnDefaultRoute = Boolean(document.getElementById('eq-vpn-default-route')?.checked);
+        const vpnCertPass = document.getElementById('eq-vpn-cert-pass')?.value || '';
+        const wgPrivateKey = (document.getElementById('eq-vpn-wg-private-key')?.value || '').trim();
+        const wgAddress = (document.getElementById('eq-vpn-wg-address')?.value || '').trim();
+        const wgPeerPublicKey = (document.getElementById('eq-vpn-wg-peer-public-key')?.value || '').trim();
+        const wgPresharedKey = (document.getElementById('eq-vpn-wg-preshared-key')?.value || '').trim();
+        const wgAllowedAddress = (document.getElementById('eq-vpn-wg-allowed')?.value || '0.0.0.0/0').trim();
+        const wgKeepalive = (document.getElementById('eq-vpn-wg-keepalive')?.value || '25s').trim();
+        const wgListenPort = (document.getElementById('eq-vpn-wg-listen-port')?.value || '').trim();
+
+        let certFileName = (document.getElementById('eq-vpn-cert-existing')?.value || '').trim();
+        let certFolder = (document.getElementById('eq-vpn-cert-folder')?.value || '').trim();
+        let certName = (document.getElementById('eq-vpn-cert-name')?.value || '').trim();
+
+        if (vpnLansoft) {
+            if (vpnType === 'openvpn' && !certFileName && !this.pendingVpnCertificate) {
+                this.showToast('Anexe o arquivo de certificado OpenVPN antes de salvar o cadastro.', 'error');
+                return;
+            }
+            if (vpnType === 'wireguard' && (!wgPrivateKey || !wgAddress || !wgPeerPublicKey)) {
+                this.showToast('Preencha a chave privada, o IP da interface e a chave pública do peer WireGuard.', 'warning');
+                return;
+            }
+        }
+
+        // Persiste o certificado na pasta data/certificados/<EMPRESA/ALIAS>/ antes de salvar o cadastro.
+        if (this.pendingVpnCertificate && this.pendingVpnCertificate.base64) {
+            try {
+                const upload = await this._postJsonSafe('/api/vpn/certificates/upload', {
+                    alias: this._normalizeAliasForFolder(companyAlias),
+                    fileName: this.pendingVpnCertificate.fileName,
+                    contentBase64: this.pendingVpnCertificate.base64
+                });
+                if (!upload || !upload.ok) {
+                    throw new Error((upload && upload.error) || 'Falha ao gravar o certificado no servidor.');
+                }
+                certFileName = upload.fileName;
+                certFolder = upload.folderName;
+                this.pendingVpnCertificate = null;
+            } catch (err) {
+                this.showToast(`Erro ao salvar certificado OpenVPN: ${err.message}`, 'error');
+                return;
+            }
+        }
+        if (vpnLansoft && vpnType === 'openvpn' && !certFileName) {
+            this.showToast('Anexe o arquivo de certificado OpenVPN antes de salvar o cadastro.', 'error');
+            return;
+        }
+        if (!certName && certFileName) certName = certFileName.replace(/\.[^.]+$/, '');
+
         const vpnConfig = {
             enabled: vpnLansoft,
-            name: (document.getElementById('eq-vpn-name')?.value || 'vpn-lansoft').trim(),
-            connectTo: (document.getElementById('eq-vpn-server')?.value || 'vpn.lansoft.com.br').trim(),
-            user: (document.getElementById('eq-vpn-user')?.value || `rb-${companyAlias.trim().toLowerCase()}`).trim()
+            type: vpnType,
+            name: vpnName,
+            connectTo: vpnServer,
+            port: vpnPort,
+            mode: vpnMode,
+            user: vpnUser,
+            password: vpnPassword,
+            profile: vpnProfile,
+            certificateFileName: certFileName,
+            certificateFolder: certFolder || (certFileName ? this._normalizeAliasForFolder(companyAlias) : ''),
+            certificateName: certName,
+            certificatePassphrase: vpnCertPass,
+            verifyServerCertificate: vpnVerifyCert,
+            auth: vpnAuth,
+            cipher: vpnCipher,
+            usePeerDns: vpnPeerDns,
+            addDefaultRoute: vpnDefaultRoute,
+            wgPrivateKey,
+            wgAddress,
+            wgPeerPublicKey,
+            wgPresharedKey,
+            wgAllowedAddress,
+            wgPersistentKeepalive: wgKeepalive,
+            wgListenPort
         };
         const portRenaming = {
             enabled: Boolean(document.getElementById('eq-port-renaming-enabled')?.checked),
@@ -1571,6 +1829,15 @@ class UIComponents {
                     </div>
                 </div>
 
+                <div class="pt-2 border-t border-gray-800 bg-gray-800/40 p-2.5 rounded-lg border border-gray-700/70 text-[11px] space-y-0.5">
+                    <span class="text-gray-400 block">VPN Corporativa Lansoft:</span>
+                    <strong class="${eq.vpnLansoft ? 'text-emerald-300' : 'text-gray-400'}">
+                        ${eq.vpnLansoft
+                            ? `${((eq.vpnConfig && eq.vpnConfig.type) === 'wireguard') ? 'WireGuard' : 'OpenVPN'} — ${(eq.vpnConfig && eq.vpnConfig.name) || 'vpn-lansoft'} → ${(eq.vpnConfig && eq.vpnConfig.connectTo) || '187.49.176.134'}:${(eq.vpnConfig && eq.vpnConfig.port) || (((eq.vpnConfig && eq.vpnConfig.type) === 'wireguard') ? '51820' : '1195')}${((eq.vpnConfig && eq.vpnConfig.type) !== 'wireguard' && eq.vpnConfig && eq.vpnConfig.certificateFileName) ? ` • Certificado: ${eq.vpnConfig.certificateFileName}` : ''}`
+                            : 'Desativada'}
+                    </strong>
+                </div>
+
                 <div class="pt-2 border-t border-gray-800 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                     <div class="bg-gray-800/60 p-2 rounded border border-gray-700">
                         <span class="text-gray-400 block">DNS &amp; Lease DHCP:</span>
@@ -1710,7 +1977,7 @@ class UIComponents {
         try {
             return JSON.parse(text);
         } catch (_) {
-            throw new Error(`O servidor local respondeu algo inesperado em ${url} (HTTP ${res.status}). Reinicie o servidor (feche e rode "node server.js" novamente) para carregar a v4.8.0.`);
+            throw new Error(`O servidor local respondeu algo inesperado em ${url} (HTTP ${res.status}). Reinicie o servidor (feche e rode "node server.js" novamente) para carregar a v4.9.0.`);
         }
     }
 
@@ -2300,6 +2567,18 @@ class UIComponents {
         const eq = this.db.getEquipmentById(equipmentId);
         if (!eq) return;
 
+        const vpnCheck = (eq.vpnConfig && typeof eq.vpnConfig === 'object') ? eq.vpnConfig : {};
+        const vpnCheckEnabled = eq.vpnLansoft || vpnCheck.enabled;
+        const vpnCheckType = String(vpnCheck.type || 'openvpn').toLowerCase() === 'wireguard' ? 'wireguard' : 'openvpn';
+        if (vpnCheckEnabled && vpnCheckType === 'openvpn' && !vpnCheck.certificateFileName) {
+            this.showToast('Anexe o arquivo de certificado OpenVPN no cadastro do equipamento antes de gerar o provisionamento offline.', 'error');
+            return;
+        }
+        if (vpnCheckEnabled && vpnCheckType === 'wireguard' && (!vpnCheck.wgPrivateKey || !vpnCheck.wgPeerPublicKey || !vpnCheck.wgAddress)) {
+            this.showToast('Complete os dados WireGuard (chave privada, IP da interface e chave pública do peer) antes de provisionar.', 'warning');
+            return;
+        }
+
         this.activeOfflineEquipmentId = eq.id;
 
         // Regra crítica: senhas geradas/registradas no cofre/TXT/Log ANTES da exportação do script.
@@ -2434,6 +2713,22 @@ class UIComponents {
             }
         }
 
+        const certBanner = document.getElementById('offline-cert-banner');
+        if (certBanner) {
+            if (pkg.certificate) {
+                certBanner.classList.remove('hidden');
+                certBanner.innerHTML = `<div class="bg-amber-950/40 border border-amber-500/50 text-amber-100 rounded-lg px-3 py-2.5 text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span><i class="fa-solid fa-certificate mr-1 text-amber-300"></i> Certificado OpenVPN anexado: <strong class="font-mono text-white">${esc(pkg.certificate.fileName)}</strong> — salvo em <code class="text-amber-200">${esc(pkg.certificate.relativePath)}</code>. Envie esse arquivo para <strong>Files</strong> da RB junto com o .rsc.</span>
+                    <button onclick="appUI.downloadOfflineCertificate()" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer shrink-0">
+                        <i class="fa-solid fa-download mr-1"></i> Baixar Certificado
+                    </button>
+                </div>`;
+            } else {
+                certBanner.classList.add('hidden');
+                certBanner.innerHTML = '';
+            }
+        }
+
         const instructionsEl = document.getElementById('offline-instructions-preview');
         if (instructionsEl) instructionsEl.textContent = pkg.instructionsContent;
 
@@ -2514,6 +2809,18 @@ class UIComponents {
             'text/markdown;charset=utf-8'
         );
         this.showToast('Download do script .RSC e das instruções iniciado!');
+    }
+
+    downloadOfflineCertificate() {
+        const cert = this.activeOfflinePackage && this.activeOfflinePackage.certificate;
+        if (!cert) return;
+        const a = document.createElement('a');
+        a.href = cert.downloadUrl;
+        a.download = cert.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        this.showToast(`Download do certificado ${cert.fileName} iniciado!`);
     }
 
     // =========================================================================

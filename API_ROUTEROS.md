@@ -1,6 +1,6 @@
 # Especificação Técnica de Protocolos RouterOS (API 8728, MNDP 5678, MAC-Telnet EC-SRP5 20561 e CLI) — NetAdmin RB Pro (`API_ROUTEROS.md`)
 
-Este documento é a referência técnica de protocolos de rede e automação implementados no **NetAdmin RB Pro (v4.8.0)** para comunicação 100% real com equipamentos **MikroTik RouterBoard (RouterOS v6 e v7)** e para geração do pacote de **provisionamento offline** (`.rsc` + instruções).
+Este documento é a referência técnica de protocolos de rede e automação implementados no **NetAdmin RB Pro (v4.9.0)** para comunicação 100% real com equipamentos **MikroTik RouterBoard (RouterOS v6 e v7)**, incluindo VPN Corporativa Lansoft (OpenVPN com certificado e WireGuard), e para geração do pacote de **provisionamento offline** (`.rsc` + instruções).
 
 ---
 
@@ -112,6 +112,8 @@ Implementado em [backend/routeros_automation_engine.js](file:///d:/Projetos/1%20
 | `GET /api/health` | Status do servidor Node.js, conexão com `data/rbm.sqlite` e caminho de `data/senhas_provisionadas.txt`. |
 | `GET /api/db` e `POST /api/db` | Leitura e gravação transacional ACID do estado completo (equipamentos, comandos, rotinas, cofre e logs). |
 | `POST /api/offline/export` | **Provisionamento Offline (v4.8.0)**: salva em `data/scripts/` a cópia física do script `.rsc` e do arquivo de instruções `.md` gerados no navegador para execução manual, retornando `savedRscPath` e `savedInstructionsPath`. |
+| `POST /api/vpn/certificates/upload` | **Certificado VPN OpenVPN (v4.9.0)**: recebe `{ alias, fileName, contentBase64 }` e grava o arquivo em `data/certificados/<EMPRESA/ALIAS>/<arquivo>` (limite 2 MB; extensões `.crt,.pem,.key,.cer,.ovpn,.p12,.pfx`). |
+| `GET /api/vpn/certificates/file?folder=<ALIAS>&fileName=<arquivo>` | Faz download do certificado armazenado na pasta do equipamento (usado pelo modal de provisionamento offline/instruções). |
 | `POST /api/credentials-txt` | Grava fisicamente as senhas geradas (`admin` e `Lansoft`) em `data/senhas_provisionadas.txt` e na tabela `credentials_vault` **antes** do envio à RB. |
 | `POST /api/routeros/discover` | Varre simultaneamente a rede via **MNDP Camada 2 (`UDP 5678`)**, tabela ARP (`arp -a`) e portas TCP `8728`/`8291`/`80` (descobrindo inclusive RBs resetadas `0.0.0.0`). |
 | `POST /api/routeros/diagnose` | Testa portas TCP, realiza Bootstrap Camada 2 via MAC-Telnet se a RB estiver sem IP (`0.0.0.0`), autentica na API `8728` e extrai identidade, versão, modelo e serial. |
@@ -179,8 +181,9 @@ Implementado em [backend/routeros_automation_engine.js](file:///d:/Projetos/1%20
 - **Instruções:** o arquivo `instrucoes_provisionamento_<alias>.md` contém credenciais, resumo da configuração, backup preventivo, reset, conexão MAC via WinBox, envio por Files, importação, validação e solução de problemas.
 - **Cofre:** as credenciais `admin` e `Lansoft` são registradas no TXT/SQLite/log antes da exportação, preservando a regra crítica de segurança.
 
-### Etapa 8: Failover Automático (Netwatch Customizável), VPN L2TP Customizável e Backup Final
+### Etapa 8: Failover Automático (Netwatch Customizável), VPN Corporativa Lansoft (OpenVPN/WireGuard) e Backup Final
 - **Comandos Binários Executados**:
-  - Se `equipment.vpnConfig.enabled` estiver ativo, cria/atualiza o cliente L2TP em `/interface/l2tp-client` com `name`, `connect-to` e `user` configurados na Seção 5.
+  - **OpenVPN (`vpnConfig.type = openvpn`):** envia o certificado da pasta `data/certificados/<EMPRESA/ALIAS>/` para `Files` da RB via API, executa `/certificate import file-name=<arquivo> [passphrase=...]`, garante o nome do certificado (ex.: `fbclientes-cert`) e cria/atualiza `/interface/ovpn-client` com `connect-to` (padrão `187.49.176.134`, livre para DNS `vpn.lansoft.com.br`), `port=1195`, `mode=ip`, `user=ary`, `password`, `profile=default`, `certificate=fbclientes-cert`, `verify-server-certificate=no`, `auth=sha1`, `cipher=aes256`, `use-peer-dns=yes`, `add-default-route=no`.
+  - **WireGuard (`vpnConfig.type = wireguard`, RouterOS v7):** cria/atualiza `/interface/wireguard` (`private-key`, `listen-port` opcional), `/ip address` da interface (`wgAddress`) e `/interface/wireguard/peers` (`public-key`, `preshared-key` opcional, `endpoint-address`, `endpoint-port`, `allowed-address`, `persistent-keepalive`).
   - Se `equipment.netwatchConfig.enabled` estiver ativo, configura em `/tool/netwatch`: monitoramento contínuo do `host` configurado (padrão `8.8.8.8`), `interval` (padrão `00:00:10`) e `timeout` (padrão `1s`) com `down-script` e `up-script` para comutação da rota `LinkPrincipal`.
   - Executa `/system/backup/save =name=provisionamento_concluido`.

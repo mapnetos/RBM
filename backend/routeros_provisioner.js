@@ -6,6 +6,7 @@
 
 const { RouterOSApiClient } = require('./routeros_api_client');
 const { RouterOSAutomationEngine } = require('./routeros_automation_engine');
+const RouterOSVpnHelper = require('./routeros_vpn_helper');
 
 class RouterOSRealProvisioner {
     /**
@@ -1275,41 +1276,17 @@ class RouterOSRealProvisioner {
             }
 
             // =========================================================================
-            // ETAPA 8: FAILOVER (NETWATCH CUSTOMIZÁVEL), VPN L2TP E BACKUP FINAL
+            // ETAPA 8: FAILOVER (NETWATCH CUSTOMIZÁVEL), VPN CORPORATIVA (OPENVPN/WIREGUARD) E BACKUP FINAL
             // =========================================================================
             if (num === 8) {
-                const vpnCfg = (equipment.vpnConfig && typeof equipment.vpnConfig === 'object')
-                    ? equipment.vpnConfig
-                    : { enabled: Boolean(equipment.vpnLansoft), name: 'vpn-lansoft', connectTo: 'vpn.lansoft.com.br', user: `rb-${alias.toLowerCase()}` };
-
-                if (equipment.vpnLansoft || vpnCfg.enabled) {
-                    const vpnName = vpnCfg.name || 'vpn-lansoft';
-                    const vpnServer = vpnCfg.connectTo || 'vpn.lansoft.com.br';
-                    const vpnUser = vpnCfg.user || `rb-${alias.toLowerCase()}`;
-                    const l2tpRes = await client.sendCommand(['/interface/l2tp-client/print']);
-                    const existingL2tp = l2tpRes.records.find(l => l.name === vpnName || l.name === 'vpn-lansoft');
-                    if (existingL2tp && existingL2tp['.id']) {
-                        await client.sendCommand([
-                            '/interface/l2tp-client/set',
-                            `=.id=${existingL2tp['.id']}`,
-                            `=name=${vpnName}`,
-                            `=connect-to=${vpnServer}`,
-                            `=user=${vpnUser}`,
-                            `=password=${finalLansoftPass}`,
-                            `=disabled=no`,
-                            `=comment=Tunel de Gerencia VPN Lansoft`
-                        ]);
-                    } else {
-                        await client.sendCommand([
-                            '/interface/l2tp-client/add',
-                            `=name=${vpnName}`,
-                            `=connect-to=${vpnServer}`,
-                            `=user=${vpnUser}`,
-                            `=password=${finalLansoftPass}`,
-                            `=disabled=no`,
-                            `=comment=Tunel de Gerencia VPN Lansoft`
-                        ]);
-                    }
+                const vpnCfg = RouterOSVpnHelper.normalizeVpnConfig({ ...equipment, vpnLansoft: equipment.vpnLansoft || equipment.vpnConfig && equipment.vpnConfig.enabled });
+                const vpnEnabled = equipment.vpnLansoft !== false && (equipment.vpnLansoft || (equipment.vpnConfig && equipment.vpnConfig.enabled));
+                if (vpnEnabled) {
+                    await RouterOSVpnHelper.applyVpnConfigurationOnRb(
+                        client,
+                        { ...equipment, vpnLansoft: true, vpnConfig: vpnCfg },
+                        { rootDir: require('node:path').join(__dirname, '..'), lansoftPassword: finalLansoftPass }
+                    );
                 }
 
                 const nwCfg = (equipment.netwatchConfig && typeof equipment.netwatchConfig === 'object')
@@ -1359,7 +1336,7 @@ class RouterOSRealProvisioner {
                 client.close();
                 return {
                     ok: true,
-                    message: `[CONFIRMADO NA RB] Netwatch (${nwCfg.enabled !== false ? `${nwHost} / ${nwInterval}` : 'Desativado'}), VPN (${vpnCfg.enabled ? vpnCfg.connectTo : 'Desativada'}) e backup 'provisionamento_concluido.backup' gerados.`
+                    message: `[CONFIRMADO NA RB] Netwatch (${nwCfg.enabled !== false ? `${nwHost} / ${nwInterval}` : 'Desativado'}), VPN (${vpnEnabled ? `${vpnCfg.type.toUpperCase()} ${vpnCfg.connectTo}:${vpnCfg.port}` : 'Desativada'}) e backup 'provisionamento_concluido.backup' gerados.`
                 };
             }
 
@@ -1523,20 +1500,29 @@ class RouterOSRealProvisioner {
             });
         });
 
-        // 6. VPN Corporativa L2TP (Lansoft)
-        const vpnCfg = (equipment.vpnConfig && typeof equipment.vpnConfig === 'object')
-            ? equipment.vpnConfig
-            : { enabled: Boolean(equipment.vpnLansoft), name: 'vpn-lansoft', connectTo: 'vpn.lansoft.com.br', user: `rb-${(equipment.companyAlias || 'rb').toLowerCase()}` };
-        if (equipment.vpnLansoft || vpnCfg.enabled) {
+        // 6. VPN Corporativa Lansoft (OpenVPN com certificado ou WireGuard)
+        const vpnCfg = RouterOSVpnHelper.normalizeVpnConfig(equipment);
+        const vpnEnabled = equipment.vpnLansoft || vpnCfg.enabled;
+        if (vpnEnabled) {
             const liveVpn = liveState.vpnConfig || {};
+            const wantedCert = vpnCfg.type === 'openvpn' ? (vpnCfg.certificateName || vpnCfg.certificateFileName || '') : '';
+            const liveCert = liveVpn.type === 'openvpn' ? (liveVpn.certificateName || liveVpn.certificateFileName || '') : '';
             const isVpnDiff = !liveState.vpnLansoft ||
+                (liveVpn.type && liveVpn.type !== vpnCfg.type) ||
+                (liveVpn.name && liveVpn.name !== vpnCfg.name) ||
                 (liveVpn.connectTo && liveVpn.connectTo !== vpnCfg.connectTo) ||
-                (liveVpn.user && liveVpn.user !== vpnCfg.user);
+                (liveVpn.port && String(liveVpn.port) !== String(vpnCfg.port)) ||
+                (vpnCfg.type === 'openvpn' && liveVpn.user && liveVpn.user !== vpnCfg.user) ||
+                (vpnCfg.type === 'openvpn' && wantedCert && liveCert && wantedCert !== liveCert) ||
+                (vpnCfg.type === 'wireguard' && liveVpn.wgPeerPublicKey && liveVpn.wgPeerPublicKey !== vpnCfg.wgPeerPublicKey);
+            const vpnTypeLabel = vpnCfg.type === 'wireguard' ? 'WireGuard' : 'OpenVPN';
             deltaItems.push({
-                id: `VPN_L2TP_CONFIG`,
-                category: 'VPN_L2TP',
-                categoryLabel: 'VPN Corporativa L2TP',
-                title: `Interface ${vpnCfg.name || 'vpn-lansoft'} -> Servidor ${vpnCfg.connectTo || 'vpn.lansoft.com.br'} (User: ${vpnCfg.user})`,
+                id: `VPN_CONFIG`,
+                category: 'VPN_CONFIG',
+                categoryLabel: `VPN Corporativa Lansoft (${vpnTypeLabel})`,
+                title: vpnCfg.type === 'wireguard'
+                    ? `Interface ${vpnCfg.name} -> Endpoint ${vpnCfg.connectTo}:${vpnCfg.port} (IP: ${vpnCfg.wgAddress || 'N/I'})`
+                    : `Interface ${vpnCfg.name} -> ${vpnCfg.connectTo}:${vpnCfg.port} (User: ${vpnCfg.user} • Cert: ${wantedCert || 'sem certificado'})`,
                 statusReason: isVpnDiff ? 'NOVA VPN / PARÂMETROS ALTERADOS' : 'JÁ ATIVA NA RB',
                 isNewOrModified: isVpnDiff,
                 payload: { vpnConfig: vpnCfg }
@@ -1847,22 +1833,15 @@ class RouterOSRealProvisioner {
                     executionLogs.push(`[GARANTIDO NA RB • .id=${verifyRes.verifiedId}] Rota estática ${rt.dstAddress} -> ${rt.gateway} aplicada.`);
                 }
 
-                // F. VPN Corporativa L2TP Específica
-                if (item.category === 'VPN_L2TP' && item.payload.vpnConfig) {
-                    const vpnCfg = item.payload.vpnConfig;
-                    const verifyRes = await RouterOSAutomationEngine.executeAndVerifySingleCommand(client, {
-                        apiMenuPath: '/interface/l2tp-client',
-                        action: 'add',
-                        attrs: {
-                            name: vpnCfg.name || 'vpn-lansoft',
-                            'connect-to': vpnCfg.connectTo || 'vpn.lansoft.com.br',
-                            user: vpnCfg.user || `rb-${(equipment.companyAlias || 'rb').toLowerCase()}`,
-                            password: equipment.lansoftPassword || 'Ls#Padrao!2026',
-                            disabled: 'no',
-                            comment: 'Tunel de Gerencia VPN Lansoft'
-                        }
-                    });
-                    executionLogs.push(`[GARANTIDO NA RB • .id=${verifyRes.verifiedId}] VPN L2TP '${vpnCfg.name}' (${vpnCfg.connectTo}) configurada e ativa.`);
+                // F. VPN Corporativa Lansoft (OpenVPN com certificado ou WireGuard)
+                if ((item.category === 'VPN_CONFIG' || item.category === 'VPN_L2TP') && item.payload.vpnConfig) {
+                    const vpnCfg = RouterOSVpnHelper.normalizeVpnConfig({ ...equipment, vpnLansoft: true, vpnConfig: item.payload.vpnConfig });
+                    const vpnResult = await RouterOSVpnHelper.applyVpnConfigurationOnRb(
+                        client,
+                        { ...equipment, vpnLansoft: true, vpnConfig: vpnCfg },
+                        { rootDir: require('node:path').join(__dirname, '..'), lansoftPassword: equipment.lansoftPassword || 'Ls#Padrao!2026' }
+                    );
+                    executionLogs.push(`[GARANTIDO NA RB] ${vpnResult.message}`);
                 }
 
                 // G. DNS & Failover Netwatch
@@ -2052,6 +2031,31 @@ class RouterOSRealProvisioner {
                     connectedHost,
                     details: verified ? `Etapa 7 confirmada na RB (${dhcpRes.records.length} servidor(es) DHCP ativos).` : `Etapa 7 parcial na RB.`
                 };
+            }
+
+            if (num === 8) {
+                const vpnCfg = RouterOSVpnHelper.normalizeVpnConfig(equipment);
+                const vpnEnabled = equipment.vpnLansoft || vpnCfg.enabled;
+                let verified = true;
+                let details = 'Etapa 8 confirmada na RB (Netwatch/Backup).';
+                if (vpnEnabled) {
+                    if (vpnCfg.type === 'wireguard') {
+                        const wgRes = await client.sendCommand(['/interface/wireguard/print']).catch(() => ({ records: [] }));
+                        verified = (wgRes.records || []).some(w => w.name === vpnCfg.name);
+                        details = verified
+                            ? `Etapa 8 confirmada na RB: VPN WireGuard '${vpnCfg.name}' presente.`
+                            : `Etapa 8 parcial na RB: VPN WireGuard '${vpnCfg.name}' não encontrada.`;
+                    } else {
+                        const ovpnRes = await client.sendCommand(['/interface/ovpn-client/print']).catch(() => ({ records: [] }));
+                        const found = (ovpnRes.records || []).find(o => o.name === vpnCfg.name);
+                        verified = Boolean(found && (!vpnCfg.certificateName || found.certificate === vpnCfg.certificateName));
+                        details = verified
+                            ? `Etapa 8 confirmada na RB: VPN OpenVPN '${vpnCfg.name}' presente (certificado '${found.certificate || vpnCfg.certificateName}').`
+                            : `Etapa 8 parcial na RB: VPN OpenVPN '${vpnCfg.name}' ou certificado não encontrados.`;
+                    }
+                }
+                client.close();
+                return { ok: true, verified, connectedHost, details };
             }
 
             client.close();

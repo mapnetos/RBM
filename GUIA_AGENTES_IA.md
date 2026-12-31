@@ -1,6 +1,6 @@
 # 🤖 Guia Mestre de Engenharia para Agentes de IA — NetAdmin RB Pro
 
-> **Versão de Referência do Projeto:** `v4.8.0`  
+> **Versão de Referência do Projeto:** `v4.9.0`  
 > **Público-Alvo:** Modelos e Agentes Autônomos de Inteligência Artificial que forem atuar no desenvolvimento, depuração, manutenção ou evolução do NetAdmin RB Pro.  
 > **Objetivo Deste Documento:** Fornecer contexto completo, histórico técnico, diretrizes arquiteturais, regras operacionais invioláveis e o estado exato do projeto para que qualquer IA possa assumir tarefas sem introduzir regressões ou desvios de padrão.
 
@@ -53,7 +53,7 @@ Ao trabalhar na evolução da interface visual (UX/UI):
 
 ## 4. Histórico Completo de Engenharia (Fases 1 a 9 Já Entregues)
 
-Abaixo está o resumo técnico de todas as fases já consolidadas na versão atual (`v4.8.0`):
+Abaixo está o resumo técnico de todas as fases já consolidadas na versão atual (`v4.9.0`):
 
 ### Fase 1 — Fundação e Regra Inviolável do Cofre de Senhas
 - Criado o padrão corporativo de **8 Etapas Oficiais RouterOS**:
@@ -130,6 +130,12 @@ Abaixo está o resumo técnico de todas as fases já consolidadas na versão atu
 - Assets locais em `assets/vendor/` (Tailwind CSS e FontAwesome) com MIME/cache corretos no `server.js`, eliminando dependência de CDN em campo.
 - Provisionador online alinhado ao cadastro: `resolveVlans`/`parseBridgePortNames` usam `getEffectivePortMap` (respeita `portRenaming`), Etapas 5/6 usam a porta real de cada link WAN, WAN 2 suporta DHCP/PPPoE/IP Fixo e Netwatch envia `timeout`.
 - `server.js`: MIME completo, proteção de path traversal com `path.resolve`, cache de vendor, remoção de dupla carga de módulos em `/api/routeros/discover`; `showToast` com variantes visuais por tipo.
+
+### Fase 12 — VPN Corporativa Lansoft (OpenVPN com Certificado + WireGuard) (`v4.9.0`)
+- Dois tipos selecionáveis no cadastro (Seção 5): **OpenVPN** (padrão do print: `187.49.176.134`, porta `1195`, `mode=ip`, usuário `ary`, profile `default`, `certificate=fbclientes-cert`, `auth=sha1`, `cipher=aes256`, `use-peer-dns=yes`, `add-default-route=no`, `verify-server-certificate=no`) e **WireGuard** (chave privada, IP CIDR, chave pública do peer, preshared key opcional, endpoint/porta, allowed-address, persistent-keepalive; RouterOS v7).
+- Certificado OpenVPN é anexado no cadastro, salvo em `data/certificados/<EMPRESA/ALIAS>/` (ignorado no Git) e enviado/importado na RB via `backend/routeros_vpn_helper.js`; endpoints `/api/vpn/certificates/upload` e `/api/vpn/certificates/file`.
+- Provisionamento offline `.rsc` inclui `/certificate import` + `/interface ovpn-client` (ou comandos WireGuard) e instruções para enviar o certificado em `Files`; modal offline permite baixar o certificado.
+- Auditoria lê `ovpn-client`, `wireguard`, `wireguard/peers` e `certificate`; delta/aplicação seletiva contemplam `VPN_CONFIG` preservando metadados locais do certificado.
 
 ---
 

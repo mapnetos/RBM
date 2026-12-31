@@ -50,7 +50,11 @@ class RouterOSRealAuditor {
                 dnsRecs,
                 netwatchRecs,
                 userRecs,
-                l2tpRecs
+                l2tpRecs,
+                ovpnClientRecs,
+                wireguardRecs,
+                wireguardPeerRecs,
+                certificateRecs
             ] = await Promise.all([
                 safeQuery('/system/identity/print'),
                 safeQuery('/system/resource/print'),
@@ -71,7 +75,11 @@ class RouterOSRealAuditor {
                 safeQuery('/ip/dns/print'),
                 safeQuery('/tool/netwatch/print'),
                 safeQuery('/user/print'),
-                safeQuery('/interface/l2tp-client/print')
+                safeQuery('/interface/l2tp-client/print'),
+                safeQuery('/interface/ovpn-client/print'),
+                safeQuery('/interface/wireguard/print'),
+                safeQuery('/interface/wireguard/peers/print'),
+                safeQuery('/certificate/print')
             ]);
 
             const identity = (identityRecs[0] && identityRecs[0].name) ? identityRecs[0].name : 'MikroTik';
@@ -166,7 +174,8 @@ class RouterOSRealAuditor {
             const dhcpPoolRestricted = Boolean(bridgePool && String(bridgePool.ranges || '').endsWith('.199'));
 
             const netwatchConfigured = netwatchRecs.some(nw => Boolean(nw.host));
-            const vpnLansoft = l2tpRecs.some(l => (l.name || '').toLowerCase().includes('lansoft') || Boolean(l['connect-to']));
+            const vpnLansoft = l2tpRecs.some(l => (l.name || '').toLowerCase().includes('lansoft') || Boolean(l['connect-to'])) ||
+                ovpnClientRecs.length > 0 || wireguardRecs.length > 0;
 
             // Extrai todas as Regras de Firewall estáticas reais da RB (NAT, Filter, Mangle) preservando a posição exata
             const firewallRules = [];
@@ -216,12 +225,88 @@ class RouterOSRealAuditor {
             };
 
             const firstL2tp = l2tpRecs[0];
-            const vpnConfig = {
-                enabled: l2tpRecs.length > 0 && firstL2tp.disabled !== 'true',
-                name: firstL2tp ? (firstL2tp.name || 'vpn-lansoft') : 'vpn-lansoft',
-                connectTo: firstL2tp ? (firstL2tp['connect-to'] || 'vpn.lansoft.com.br') : 'vpn.lansoft.com.br',
-                user: firstL2tp ? (firstL2tp.user || `rb-${identity.toLowerCase()}`) : `rb-${identity.toLowerCase()}`
+            const ovpnRec = ovpnClientRecs.find(o =>
+                String(o.name || '').toLowerCase().includes('lansoft') ||
+                String(o.name || '').toLowerCase().includes('ovpn') ||
+                String(o.name || '').toLowerCase().includes('vpn')
+            ) || ovpnClientRecs[0];
+            const wgIf = wireguardRecs.find(w =>
+                String(w.name || '').toLowerCase().includes('lansoft') ||
+                String(w.name || '').toLowerCase().includes('wg') ||
+                String(w.name || '').toLowerCase().includes('vpn')
+            ) || wireguardRecs[0];
+            const wgPeer = wgIf ? ((wireguardPeerRecs || []).find(p => p.interface === wgIf.name) || wireguardPeerRecs[0]) : null;
+            const wgIp = wgIf ? ((ipAddressRecs || []).find(a => a.interface === wgIf.name) || {}) : {};
+
+            let vpnConfig = {
+                enabled: false,
+                type: 'openvpn',
+                name: 'vpn-lansoft',
+                connectTo: '187.49.176.134',
+                port: '1195',
+                mode: 'ip',
+                user: 'ary',
+                password: '',
+                profile: 'default',
+                certificateName: '',
+                verifyServerCertificate: false,
+                auth: 'sha1',
+                cipher: 'aes256',
+                usePeerDns: true,
+                addDefaultRoute: false,
+                wgAddress: '',
+                wgPrivateKey: '',
+                wgPeerPublicKey: '',
+                wgPresharedKey: '',
+                wgAllowedAddress: '0.0.0.0/0',
+                wgPersistentKeepalive: '25s',
+                wgListenPort: ''
             };
+
+            if (wgIf) {
+                vpnConfig = {
+                    ...vpnConfig,
+                    enabled: wgIf.disabled !== 'true',
+                    type: 'wireguard',
+                    name: wgIf.name || 'wg-lansoft',
+                    connectTo: (wgPeer && wgPeer['endpoint-address']) || '187.49.176.134',
+                    port: String((wgPeer && wgPeer['endpoint-port']) || '51820'),
+                    wgPrivateKey: wgIf['private-key'] || '',
+                    wgAddress: wgIp.address || '',
+                    wgPeerPublicKey: (wgPeer && wgPeer['public-key']) || '',
+                    wgPresharedKey: (wgPeer && wgPeer['preshared-key']) || '',
+                    wgAllowedAddress: (wgPeer && wgPeer['allowed-address']) || '0.0.0.0/0',
+                    wgPersistentKeepalive: (wgPeer && wgPeer['persistent-keepalive']) || '25s',
+                    wgListenPort: wgIf['listen-port'] || ''
+                };
+            } else if (ovpnRec) {
+                vpnConfig = {
+                    ...vpnConfig,
+                    enabled: ovpnRec.disabled !== 'true',
+                    type: 'openvpn',
+                    name: ovpnRec.name || 'vpn-lansoft',
+                    connectTo: ovpnRec['connect-to'] || '187.49.176.134',
+                    port: String(ovpnRec.port || '1195'),
+                    mode: ovpnRec.mode || 'ip',
+                    user: ovpnRec.user || 'ary',
+                    password: '',
+                    profile: ovpnRec.profile || 'default',
+                    certificateName: ovpnRec.certificate || '',
+                    verifyServerCertificate: ovpnRec['verify-server-certificate'] === 'yes',
+                    auth: ovpnRec.auth || 'sha1',
+                    cipher: ovpnRec.cipher || 'aes256',
+                    usePeerDns: ovpnRec['use-peer-dns'] !== 'no',
+                    addDefaultRoute: ovpnRec['add-default-route'] === 'yes'
+                };
+            } else if (firstL2tp) {
+                vpnConfig = {
+                    ...vpnConfig,
+                    enabled: firstL2tp.disabled !== 'true',
+                    name: firstL2tp.name || 'vpn-lansoft',
+                    connectTo: firstL2tp['connect-to'] || '187.49.176.134',
+                    user: firstL2tp.user || `rb-${identity.toLowerCase()}`
+                };
+            }
 
             const portRenaming = {
                 enabled: true,
@@ -279,7 +364,7 @@ class RouterOSRealAuditor {
                 vlans,
                 users,
                 hasLansoftUser,
-                vpnLansoft,
+                vpnLansoft: vpnConfig.enabled || vpnLansoft,
                 interfaces,
                 wanListsConfigured: wanListsConfigured && natMasqueradeConfigured,
                 dnsDropRuleConfigured,

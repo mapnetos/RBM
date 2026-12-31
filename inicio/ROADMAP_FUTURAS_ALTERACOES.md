@@ -1,7 +1,7 @@
 # 🗺️ Roadmap — Futuras Alterações do NetAdmin RB Pro
 
 > **Documento Oficial de Planejamento e Controle de Engenharia**  
-> **Versão Base Atual da Aplicação:** `v4.8.0`  
+> **Versão Base Atual da Aplicação:** `v4.9.0`  
 > **Diretrizes de Governança:**  
 > - Nenhuma funcionalidade listada neste roadmap será implementada sem aprovação prévia dos campos de controle.  
 > - Para cada item, preencha as caixas de seleção `[x]` para formalizar a aprovação da abordagem técnica e definir o que entra no próximo ciclo de desenvolvimento.

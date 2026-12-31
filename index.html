@@ -126,7 +126,7 @@
                     Mantenha conexão física local (MAC-WinBox / Ethernet LAN) durante qualquer operação de reset ou reconfiguração.
                 </div>
                 <div class="pt-3 border-t border-gray-700 text-xs text-gray-500 text-center">
-                    v4.8.0 — Produção 100% Hardware Real + Offline
+                    v4.9.0 — Produção 100% Hardware Real + Offline + VPN OpenVPN/WireGuard
                 </div>
             </div>
         </aside>
@@ -488,7 +488,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Alias da Empresa (System Identity) *</label>
-                            <input type="text" id="companyAlias" required placeholder="Ex: MATRIZ-SP" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 font-mono focus:outline-none focus:border-blue-500">
+                            <input type="text" id="companyAlias" required placeholder="Ex: MATRIZ-SP" oninput="appUI.updateVpnCertificateStatus()" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 font-mono focus:outline-none focus:border-blue-500">
                         </div>
                     </div>
 
@@ -697,41 +697,169 @@
                         </div>
                     </div>
 
-                    <!-- VPN Lansoft / L2TP Client e Nomenclatura das Interfaces Físicas (Etapa 2) -->
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                        <div class="bg-gray-950/60 p-3.5 rounded-xl border border-gray-800 space-y-2">
-                            <span class="text-[11px] font-bold uppercase text-emerald-300 block">Configuração VPN Corporativa L2TP (Etapa 8):</span>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div>
-                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Nome Interface VPN</label>
-                                    <input type="text" id="eq-vpn-name" value="vpn-lansoft" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white font-mono">
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Servidor (Connect-To)</label>
-                                    <input type="text" id="eq-vpn-server" value="vpn.lansoft.com.br" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white font-mono">
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Usuário VPN (Auto se vazio)</label>
-                                    <input type="text" id="eq-vpn-user" placeholder="rb-alias" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white font-mono">
-                                </div>
+                    <!-- VPN Corporativa Lansoft (OpenVPN com certificado / WireGuard) -->
+                    <div class="bg-gray-950/60 p-3.5 rounded-xl border border-emerald-700/50 space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-[11px] font-bold uppercase text-emerald-300 block">Configuração VPN Corporativa Lansoft (Etapa 8):</span>
+                            <span class="text-[10px] text-gray-400">OpenVPN (certificado) ou WireGuard (RouterOS v7)</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                            <div>
+                                <label class="block text-[10px] uppercase text-emerald-300 mb-0.5">Tipo de VPN *</label>
+                                <select id="eq-vpn-type" onchange="appUI.onVpnTypeChanged()" class="w-full bg-gray-900 border border-emerald-500/40 rounded-lg px-2 py-1.5 text-xs font-semibold text-white">
+                                    <option value="openvpn">OpenVPN (com certificado)</option>
+                                    <option value="wireguard">WireGuard (RouterOS v7)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Nome da Interface VPN</label>
+                                <input type="text" id="eq-vpn-name" value="vpn-lansoft" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Servidor / Endpoint Lansoft (IP ou DNS) *</label>
+                                <input type="text" id="eq-vpn-server" value="187.49.176.134" placeholder="187.49.176.134 ou vpn.lansoft.com.br" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Porta (OpenVPN 1195 / WireGuard 51820)</label>
+                                <input type="text" id="eq-vpn-port" value="1195" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
                             </div>
                         </div>
 
-                        <div class="bg-gray-950/60 p-3.5 rounded-xl border border-gray-800 space-y-2">
-                            <div class="flex justify-between items-center">
-                                <span class="text-[11px] font-bold uppercase text-blue-300">Nomenclatura Portas Físicas (Etapa 2):</span>
-                                <label class="flex items-center space-x-1.5 text-[11px] text-gray-300 cursor-pointer">
-                                    <input type="checkbox" id="eq-port-renaming-enabled" checked class="rounded bg-gray-900 border-gray-700 text-blue-500">
-                                    <span>Aplicar Nomes</span>
+                        <!-- Painel OpenVPN -->
+                        <div id="eq-vpn-openvpn-panel" class="space-y-3 border-t border-gray-800 pt-3">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Modo</label>
+                                    <select id="eq-vpn-mode" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white">
+                                        <option value="ip">ip</option>
+                                        <option value="tap">tap</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Usuário</label>
+                                    <input type="text" id="eq-vpn-user" value="ary" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Senha (opcional)</label>
+                                    <input type="text" id="eq-vpn-password" value="" placeholder="Senha OpenVPN (se houver)" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Profile</label>
+                                    <input type="text" id="eq-vpn-profile" value="default" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Auth</label>
+                                    <select id="eq-vpn-auth" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                        <option value="sha1" selected>sha1</option>
+                                        <option value="sha256">sha256</option>
+                                        <option value="sha512">sha512</option>
+                                        <option value="md5">md5</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Cipher</label>
+                                    <select id="eq-vpn-cipher" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                        <option value="aes256" selected>aes 256 (aes256)</option>
+                                        <option value="aes192">aes 192 (aes192)</option>
+                                        <option value="aes128">aes 128 (aes128)</option>
+                                        <option value="blowfish128">blowfish128</option>
+                                        <option value="camellia256">camellia256</option>
+                                        <option value="camellia192">camellia192</option>
+                                        <option value="camellia128">camellia128</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 lg:grid-cols-3 gap-2 items-end">
+                                <div class="lg:col-span-2">
+                                    <label class="block text-[10px] uppercase text-amber-300 mb-0.5">Arquivo de Certificado OpenVPN * (salvo em data/certificados/&lt;EMPRESA/ALIAS&gt;/)</label>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <input type="file" id="eq-vpn-cert-file" accept=".crt,.pem,.key,.cer,.ovpn,.p12,.pfx" onchange="appUI.onVpnCertificateFileSelected(this)" class="block w-full sm:w-auto text-[11px] text-gray-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-600/30 file:text-amber-200 hover:file:bg-amber-600/50 cursor-pointer">
+                                        <button type="button" onclick="appUI.clearVpnCertificateSelection()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer">Limpar</button>
+                                    </div>
+                                    <input type="hidden" id="eq-vpn-cert-existing" value="">
+                                    <input type="hidden" id="eq-vpn-cert-folder" value="">
+                                    <div id="eq-vpn-cert-status" class="text-[10px] text-gray-400 mt-1">Nenhum certificado anexado.</div>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Nome do Certificado no RouterOS</label>
+                                    <input type="text" id="eq-vpn-cert-name" placeholder="Ex: fbclientes-cert" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Senha do Certificado (se houver)</label>
+                                    <input type="text" id="eq-vpn-cert-pass" value="" placeholder="Passphrase do arquivo (opcional)" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-gray-300">
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" id="eq-vpn-verify-cert" class="rounded bg-gray-900 border-gray-700 text-amber-500">
+                                    <span>Verificar Certificado do Servidor (Verify Server Certificate)</span>
+                                </label>
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" id="eq-vpn-peer-dns" checked class="rounded bg-gray-900 border-gray-700 text-emerald-500">
+                                    <span>Use Peer DNS</span>
+                                </label>
+                                <label class="flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" id="eq-vpn-default-route" class="rounded bg-gray-900 border-gray-700 text-emerald-500">
+                                    <span>Add Default Route</span>
                                 </label>
                             </div>
-                            <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                                <input type="text" id="eq-port-ether1" value="ether1-WAN1" title="Nome ether1" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
-                                <input type="text" id="eq-port-ether2" value="ether2-WAN2" title="Nome ether2" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
-                                <input type="text" id="eq-port-ether3" value="ether3-LAN" title="Nome ether3" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
-                                <input type="text" id="eq-port-ether4" value="ether4-LAN" title="Nome ether4" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
-                                <input type="text" id="eq-port-ether5" value="ether5-LAN" title="Nome ether5" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                        </div>
+
+                        <!-- Painel WireGuard -->
+                        <div id="eq-vpn-wireguard-panel" class="hidden space-y-2 border-t border-gray-800 pt-3">
+                            <p class="text-[11px] text-gray-400">
+                                WireGuard exige RouterOS v7. Informe as chaves geradas para o cliente/equipamento e o peer do servidor Lansoft. O endpoint usa o campo <strong>Servidor / Endpoint</strong> e a <strong>Porta</strong> acima.
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[10px] uppercase text-emerald-300 mb-0.5">Chave Privada da Interface (Private Key) *</label>
+                                    <input type="text" id="eq-vpn-wg-private-key" placeholder="Chave privada WireGuard (base64)" class="w-full bg-gray-900 border border-emerald-500/40 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">IP da Interface WireGuard (CIDR) *</label>
+                                    <input type="text" id="eq-vpn-wg-address" placeholder="Ex: 10.10.10.2/32" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-emerald-300 mb-0.5">Chave Pública do Peer Lansoft *</label>
+                                    <input type="text" id="eq-vpn-wg-peer-public-key" placeholder="Chave pública do servidor/peer (base64)" class="w-full bg-gray-900 border border-emerald-500/40 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Preshared Key (opcional)</label>
+                                    <input type="text" id="eq-vpn-wg-preshared-key" placeholder="Chave pré-compartilhada (opcional)" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Allowed Address</label>
+                                    <input type="text" id="eq-vpn-wg-allowed" value="0.0.0.0/0" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Persistent Keepalive</label>
+                                    <input type="text" id="eq-vpn-wg-keepalive" value="25s" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Listen Port (opcional, padrão 13231)</label>
+                                    <input type="text" id="eq-vpn-wg-listen-port" value="" placeholder="Opcional" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono">
+                                </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-950/60 p-3.5 rounded-xl border border-gray-800 space-y-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[11px] font-bold uppercase text-blue-300">Nomenclatura Portas Físicas (Etapa 2):</span>
+                            <label class="flex items-center space-x-1.5 text-[11px] text-gray-300 cursor-pointer">
+                                <input type="checkbox" id="eq-port-renaming-enabled" checked class="rounded bg-gray-900 border-gray-700 text-blue-500">
+                                <span>Aplicar Nomes</span>
+                            </label>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                            <input type="text" id="eq-port-ether1" value="ether1-WAN1" title="Nome ether1" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                            <input type="text" id="eq-port-ether2" value="ether2-WAN2" title="Nome ether2" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                            <input type="text" id="eq-port-ether3" value="ether3-LAN" title="Nome ether3" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                            <input type="text" id="eq-port-ether4" value="ether4-LAN" title="Nome ether4" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                            <input type="text" id="eq-port-ether5" value="ether5-LAN" title="Nome ether5" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
                         </div>
                     </div>
 
@@ -1089,6 +1217,7 @@
                     <div id="offline-credentials-banner"></div>
                 </div>
                 <div id="offline-saved-status"></div>
+                <div id="offline-cert-banner" class="hidden"></div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div class="flex flex-col space-y-2">

@@ -1,4 +1,4 @@
-# NetAdmin RB Pro (v4.8.0) — Engenharia, Provisionamento e Automação Declarativa Real MikroTik RouterOS
+# NetAdmin RB Pro (v4.9.0) — Engenharia, Provisionamento e Automação Declarativa Real MikroTik RouterOS
 
 Plataforma local, modular e 100% funcional em produção para **Engenharia de Redes, Provisionamento Padronizado, Gerenciamento Declarativo de Estado, Aplicação Incremental/Seletiva e Automação de Infraestrutura MikroTik RouterOS (v6 & v7)**. Desenvolvida em Node.js puro e JavaScript modular (zero dependências externas / sem `node_modules` e sem arquivos `.bat`), operando exclusivamente contra **equipamentos MikroTik RouterBoard físicos reais** via **API Binária Nativa (TCP 8728 / TLS 8729)**, **REST API (v7)** e protocolos de **Camada 2 MNDP (UDP 5678) + MAC-Telnet EC-SRP5 (UDP 20561)** para equipamentos resetados sem endereço IP (`0.0.0.0`).
 
@@ -63,7 +63,7 @@ O projeto nasceu a partir das especificações corporativas contidas na pasta de
   - **Predefinições Rápidas de Firewall Sem Obrigatoriedade**: Botões de 1 clique (**`+ NAT Masquerade`**, **`+ Anti-DNS Amplification`**, **`+ Liberar Gerência WinBox/API`**, **`+ Isolar VLAN Clientes da VLAN ADM`**, **`+ Isolar VLAN Câmeras/IoT da LAN`**, **`+ Port Forward Completo NAT + Filter`**) que preenchem as regras na lista para edição livre de portas, IPs e posições.
   - **Vinculação de Rotinas da Central de Automação ao Equipamento (`attachedRoutines`)**: Permite anexar qualquer rotina cadastrada na Central de Automação diretamente à ficha da RB, preenchendo seus inputs dinâmicos (`{{variavel}}`) para que sejam aplicadas e mantidas junto com o estado do equipamento.
 - **Seção 5 no Cadastro/Edição da RB (`5. Parâmetros das Demais Etapas — DNS, Rotas Estáticas, Failover Netwatch, VPN & Portas Físicas`)**:
-  - Permite configurar e guardar na ficha da RB os **Servidores DNS** (Etapa 5), **Tempo de Lease DHCP** (Etapa 7), **Failover Netwatch** (ativação, host monitorado, intervalo e timeout — Etapa 8), **VPN Corporativa L2TP** (nome da interface, servidor `connect-to` e usuário — Etapa 8), **Nomenclatura das Portas Físicas `ether1..ether5`** (Etapa 2) e **Rotas Estáticas Adicionais (`/ip route`)**.
+  - Permite configurar e guardar na ficha da RB os **Servidores DNS** (Etapa 5), **Tempo de Lease DHCP** (Etapa 7), **Failover Netwatch** (ativação, host monitorado, intervalo e timeout — Etapa 8), **VPN Corporativa Lansoft** (OpenVPN com certificado ou WireGuard, com servidor/endpoint livre para IP ou DNS — Etapa 8), **Nomenclatura das Portas Físicas `ether1..ether5`** (Etapa 2) e **Rotas Estáticas Adicionais (`/ip route`)**.
 - **Captura e Restauração Integral de RBs Já Configuradas (`Importar Estado Atual da RB Física`)**:
   - Adicionado no topo do modal de Cadastro/Edição o botão **"Importar Estado Atual da RB Física"**, além da sincronização completa no módulo **Auditoria (Compare & Sync)**: conecta em qualquer RouterBoard já configurada em produção, extrai todas as Bridges, VLANs, Links WAN, todas as Regras de Firewall (NAT, Filter, Mangle com suas posições), Rotas Estáticas, DNS, Lease DHCP, Netwatch, VPN e Nomes das Portas, guardando o estado completo no banco para restaurá-lo na RB a qualquer momento sem perder nenhuma configuração.
 
@@ -125,6 +125,16 @@ O projeto nasceu a partir das especificações corporativas contidas na pasta de
   - Netwatch online agora envia o campo `timeout` configurado no equipamento, igual ao script offline.
 - **Robustez e limpeza:** `server.js` com MIME completo, proteção de path traversal por `path.resolve`, cache para assets locais e remoção de carregamento duplicado de módulos no endpoint de descoberta; toasts agora diferenciam visualmente sucesso/erro/aviso/info.
 
+### Fase 12 — VPN Corporativa Lansoft com OpenVPN (Certificado) e WireGuard (`v4.9.0`)
+- **Dois tipos de VPN Corporativa Lansoft** na Seção 5 do cadastro (Etapa 8):
+  - **OpenVPN (com certificado):** campos conforme padrão do print — `Connect To` (padrão `187.49.176.134`, livre para alterar para IP ou DNS `vpn.lansoft.com.br`), porta `1195`, modo `ip`, usuário `ary`, profile `default`, `Certificate` (`fbclientes-cert`), `Verify Server Certificate` desmarcado, `Auth` `sha1`, `Cipher` `aes256`, `Use Peer DNS` sim e `Add Default Route` não.
+  - **WireGuard (RouterOS v7):** interface com chave privada/porta de escuta, endereço IP CIDR, peer com chave pública, preshared key opcional, endpoint IP/DNS, porta, allowed-address e persistent-keepalive.
+- **Anexo e armazenamento de certificado:** o arquivo é enviado pelo cadastro e gravado em **`data/certificados/<EMPRESA/ALIAS>/<arquivo>`** (fora do Git por `.gitignore`). O backend oferece `POST /api/vpn/certificates/upload` e `GET /api/vpn/certificates/file` para download.
+- **Provisionamento online (`backend/routeros_vpn_helper.js`):** para OpenVPN, envia o certificado PEM/CRT para `Files` da RB via API, executa `/certificate import`, garante o nome configurado (`fbclientes-cert`) e cria/atualiza `/interface/ovpn-client` com todos os parâmetros; para WireGuard, cria/atualiza `/interface/wireguard`, `/ip address` e `/interface/wireguard/peers`.
+- **Provisionamento offline:** o script `.rsc` inclui `/certificate import` e `/interface ovpn-client` (ou comandos WireGuard), e as instruções orientam enviar o arquivo de certificado para `Files` junto com o `.rsc`; o modal offline disponibiliza botão para baixar o certificado anexado.
+- **Auditoria e incremental:** o auditor extrai `/interface/ovpn-client`, `/interface/wireguard`, `/interface/wireguard/peers` e `/certificate`; o delta incremental e a aplicação seletiva contemplam `VPN_CONFIG` para ambos os tipos, preservando o certificado local ao sincronizar.
+- **Migração suave:** cadastros antigos sem `type` que usavam o DNS padrão antigo passam a abrir com o IP `187.49.176.134`; usuários/valores já personalizados são preservados.
+
 ---
 
 ## 2. Estrutura Completa de Arquivos do Projeto
@@ -141,7 +151,9 @@ d:\Projetos\1 - Scripts\RBM\
 │   ├── routeros_auditor.js           # Módulo Backend 5: Extrator de 17 Tabelas da RB Física (Compare & Sync)
 │   ├── routeros_provisioner.js       # Módulo Backend 6: Provisionador Nativo das 8 Etapas via API Binária 8728
 │   ├── routeros_mactelnet_mndp.js    # Módulo Backend 7: MNDP (UDP 5678) + MAC-Telnet EC-SRP5 (UDP 20561) p/ RB 0.0.0.0
-│   └── routeros_automation_engine.js # Módulo Backend 8: Motor de Rotinas, Inputs, Posição Firewall e Garantia na RB
+│   ├── routeros_automation_engine.js # Módulo Backend 8: Motor de Rotinas, Inputs, Posição Firewall e Garantia na RB
+│   ├── routeros_vpn_helper.js        # Módulo Backend 9: Provisionamento VPN Corporativa (OpenVPN c/ certificado e WireGuard)
+│   └── vpn_cert_store.js             # Módulo Backend 10: Armazenamento local de certificados por empresa/equipamento
 ├── assets/vendor/                    # Assets locais versionados (Tailwind, FontAwesome) para operação offline
 ├── js/                               # Módulos Frontend (Arquitetura Limpa no Browser)
 │   ├── database.js                   # Módulo Frontend 1: Estado ACID, Cofre Pré-RB, Catálogo de Automação e Logs
@@ -153,6 +165,7 @@ d:\Projetos\1 - Scripts\RBM\
 │   ├── rbm.sqlite                    # Banco de dados relacional SQLite embarcado
 │   ├── rbm_db.json                   # Snapshot JSON transacional completo (equipamentos, comandos, rotinas, logs)
 │   ├── senhas_provisionadas.txt      # Cofre físico de senhas (admin e Lansoft) gravado ANTES do envio à RB
+│   ├── certificados/                 # Certificados VPN OpenVPN por empresa/equipamento (ignorado no Git)
 │   └── scripts/                      # Cópias físicas dos scripts .rsc gerados por equipamento
 ├── README.md                         # Documentação geral, histórico completo de evolução e guia de uso
 ├── GUIA_AGENTES_IA.md                # Guia Mestre de Engenharia e Regras de Governança para Agentes de IA
