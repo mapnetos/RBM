@@ -108,6 +108,8 @@
         /* Navegação horizontal no mobile/tablet sem barra de rolagem visível */
         .nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
         .nav-scroll::-webkit-scrollbar { display: none; }
+        .nav-group-label { display: block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94a3b8; padding: 0 12px 4px; }
+        @media (max-width: 767px) { .nav-group-label { display: none; } }
 
         /* Tabelas responsivas: viram cartões empilhados em telas < 768px */
         @media (max-width: 767px) {
@@ -186,44 +188,66 @@
     </header>
 
     <!-- Main Container -->
-    <div class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-6 flex flex-col lg:flex-row gap-4 lg:gap-6">
+    <div class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-6 flex flex-col md:flex-row gap-4 lg:gap-6">
 
         <!-- Sidebar / Navegação (horizontal rolável no mobile, lateral no desktop) -->
-        <aside class="w-full lg:w-60 bg-gray-800 rounded-2xl p-2.5 sm:p-4 border border-gray-700 shadow-sm flex flex-col justify-between shrink-0 lg:sticky lg:top-20 lg:self-start">
-            <nav class="nav-scroll flex lg:flex-col gap-1.5 sm:gap-2 overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0">
-                <a href="#" onclick="appUI.switchTab('dashboard'); return false;" id="nav-dashboard" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg bg-blue-600 text-white font-medium transition shadow-md shadow-blue-600/20 whitespace-nowrap shrink-0 text-sm">
-                    <i class="fa-solid fa-chart-pie w-5"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="#" onclick="appUI.switchTab('rb-management'); return false;" id="nav-rb-management" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
-                    <i class="fa-solid fa-server w-5"></i>
-                    <span>Gerenciamento de RB</span>
-                </a>
-                <a href="#" onclick="appUI.switchTab('automation'); return false;" id="nav-automation" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
-                    <i class="fa-solid fa-gears w-5"></i>
-                    <span>Automação (Comandos &amp; Rotinas)</span>
-                </a>
-                <a href="#" onclick="appUI.switchTab('audit'); return false;" id="nav-audit" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
-                    <i class="fa-solid fa-magnifying-glass-chart w-5"></i>
-                    <span>Auditoria (Compare &amp; Sync)</span>
-                </a>
-                <a href="#" onclick="appUI.switchTab('logs'); return false;" id="nav-logs" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
-                    <i class="fa-solid fa-clock-rotate-left w-5"></i>
-                    <span>Logs &amp; Execuções</span>
-                </a>
-                <a href="#" onclick="appUI.switchTab('settings'); return false;" id="nav-settings" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
-                    <i class="fa-solid fa-sliders w-5"></i>
-                    <span>Banco Local &amp; Cofre TXT</span>
-                </a>
+        <aside class="w-full md:w-56 xl:w-60 bg-gray-800 rounded-2xl p-2.5 sm:p-4 border border-gray-700 shadow-sm flex flex-col justify-between shrink-0 md:sticky md:top-20 md:self-start">
+            <nav class="nav-scroll flex md:flex-col gap-1.5 sm:gap-2 overflow-x-auto md:overflow-visible pb-0.5 md:pb-0">
+                <div class="nav-group flex md:flex-col gap-1.5 sm:gap-2 shrink-0">
+                    <a href="#" onclick="appUI.switchTab('dashboard'); return false;" id="nav-dashboard" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg bg-blue-600 text-white font-medium transition shadow-md shadow-blue-600/20 whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-chart-pie w-5"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </div>
+
+                <div class="nav-group flex md:flex-col gap-1.5 sm:gap-2 shrink-0 md:pt-2">
+                    <span class="nav-group-label">Dispositivos</span>
+                    <a href="#" onclick="appUI.switchTab('rb-management'); return false;" id="nav-rb-management" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-server w-5"></i>
+                        <span>MikroTik</span>
+                    </a>
+                    <a href="#" onclick="appUI.switchTab('automation'); return false;" id="nav-automation" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-gears w-5"></i>
+                        <span>Automação RouterOS</span>
+                    </a>
+                    <a href="#" onclick="appUI.switchTab('audit'); return false;" id="nav-audit" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-magnifying-glass-chart w-5"></i>
+                        <span>Auditoria</span>
+                    </a>
+                </div>
+
+                <div class="nav-group flex md:flex-col gap-1.5 sm:gap-2 shrink-0 md:pt-2">
+                    <span class="nav-group-label">Serviços</span>
+                    <a href="#" onclick="appUI.switchTab('wifi-monetization'); return false;" id="nav-wifi-monetization" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-ticket w-5"></i>
+                        <span>Monetização WiFi</span>
+                    </a>
+                    <a href="#" onclick="appUI.switchTab('content-filter'); return false;" id="nav-content-filter" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-filter-circle-dollar w-5"></i>
+                        <span>Filtro de Conteúdo</span>
+                    </a>
+                </div>
+
+                <div class="nav-group flex md:flex-col gap-1.5 sm:gap-2 shrink-0 md:pt-2">
+                    <span class="nav-group-label">Sistema</span>
+                    <a href="#" onclick="appUI.switchTab('logs'); return false;" id="nav-logs" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-clock-rotate-left w-5"></i>
+                        <span>Logs &amp; Execuções</span>
+                    </a>
+                    <a href="#" onclick="appUI.switchTab('settings'); return false;" id="nav-settings" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                        <i class="fa-solid fa-sliders w-5"></i>
+                        <span>Banco Local &amp; Cofre TXT</span>
+                    </a>
+                </div>
             </nav>
 
-            <div class="hidden lg:block mt-6 space-y-3">
+            <div class="hidden md:block mt-6 space-y-3">
                 <div class="bg-red-950/40 border border-red-500/30 rounded-lg p-3 text-[11px] text-red-200 leading-relaxed">
                     <div class="font-bold text-red-400 mb-1"><i class="fa-solid fa-shield-halved mr-1"></i> Diretriz de Campo:</div>
                     Mantenha conexão física local (MAC-WinBox / Ethernet LAN) durante qualquer operação de reset ou reconfiguração.
                 </div>
                 <div class="pt-3 border-t border-gray-700 text-xs text-gray-500 text-center">
-                    v5.0.0 — Console clara, VPN OpenVPN/WireGuard e Provisionamento Offline
+                    v5.1.0 — Menus MikroTik/Serviços, Monetização WiFi e Filtro de Conteúdo
                 </div>
             </div>
         </aside>
@@ -467,6 +491,169 @@
 
                 <div id="audit-report-container">
                     <!-- Relatório Compare & Sync injetado via JS -->
+                </div>
+            </div>
+
+            <!-- TAB 3.5: MONETIZAÇÃO WIFI (HOTSPOT / VOUCHERS) -->
+            <div id="tab-wifi-monetization" class="tab-content hidden space-y-5">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-ticket text-blue-500 mr-2 sm:mr-3"></i> Monetização WiFi — Hotspot &amp; Vouchers
+                        </h1>
+                        <p class="text-xs text-gray-400 mt-1">Crie planos por tempo/velocidade/dados, gere lotes de vouchers, imprima cartões, controle vendas/receita e aplique os usuários no Hotspot da RouterBoard via API ou script .rsc.</p>
+                    </div>
+                    <button onclick="appUI.renderWifiMonetization()" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer shrink-0">
+                        <i class="fa-solid fa-rotate mr-1"></i> Atualizar Painel
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="mk-stat-card p-3 sm:p-4">
+                        <p class="text-gray-400 text-[10px] sm:text-xs uppercase font-semibold">Planos WiFi</p>
+                        <h3 id="wifi-stat-plans" class="text-xl sm:text-2xl font-bold mt-1 text-white">0</h3>
+                    </div>
+                    <div class="mk-stat-card p-3 sm:p-4">
+                        <p class="text-gray-400 text-[10px] sm:text-xs uppercase font-semibold">Lotes Gerados</p>
+                        <h3 id="wifi-stat-batches" class="text-xl sm:text-2xl font-bold mt-1 text-white">0</h3>
+                    </div>
+                    <div class="mk-stat-card p-3 sm:p-4">
+                        <p class="text-gray-400 text-[10px] sm:text-xs uppercase font-semibold">Vouchers Vendidos</p>
+                        <h3 id="wifi-stat-sold" class="text-xl sm:text-2xl font-bold mt-1 text-white">0</h3>
+                    </div>
+                    <div class="mk-stat-card p-3 sm:p-4">
+                        <p class="text-gray-400 text-[10px] sm:text-xs uppercase font-semibold">Receita Registrada</p>
+                        <h3 id="wifi-stat-revenue" class="text-xl sm:text-2xl font-bold mt-1 text-emerald-600">R$ 0,00</h3>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 xl:grid-cols-[380px_minmax(0,1fr)] gap-4 items-start">
+                    <!-- Planos -->
+                    <div class="mk-card p-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2 border-b border-gray-800 pb-2">
+                            <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-tags text-blue-500"></i> Planos de Vouchers</h2>
+                            <span class="text-[10px] text-gray-400">Tempo • Velocidade • Dados</span>
+                        </div>
+                        <form id="wifi-plan-form" onsubmit="appUI.saveWifiPlanForm(event)" class="space-y-2.5">
+                            <input type="hidden" id="wifi-plan-id">
+                            <div>
+                                <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Nome do Plano *</label>
+                                <input type="text" id="wifi-plan-name" required placeholder="Ex: 1 Hora / 2M / 500MB" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Duração (min) *</label>
+                                    <input type="number" min="1" step="1" id="wifi-plan-duration" required value="60" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Preço (R$)</label>
+                                    <input type="number" min="0" step="0.01" id="wifi-plan-price" value="5.00" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Rate Limit (RX/TX)</label>
+                                    <input type="text" id="wifi-plan-rate" value="2M/2M" placeholder="Ex: 2M/2M" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Dados (MB, 0=ilimitado)</label>
+                                    <input type="number" min="0" step="1" id="wifi-plan-data" value="0" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Usuários Simultâneos</label>
+                                    <input type="number" min="1" step="1" id="wifi-plan-shared" value="1" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Descrição</label>
+                                    <input type="text" id="wifi-plan-desc" placeholder="Opcional" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+                                </div>
+                            </div>
+                            <div class="flex gap-2 pt-1">
+                                <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-xs font-bold cursor-pointer"><i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Plano</button>
+                                <button type="button" onclick="appUI.resetWifiPlanForm()" class="bg-gray-700/60 hover:bg-gray-600/60 text-gray-200 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-600 cursor-pointer">Limpar</button>
+                            </div>
+                        </form>
+                        <div id="wifi-plans-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                    </div>
+
+                    <!-- Lotes e Vendas -->
+                    <div class="space-y-4 min-w-0">
+                        <div class="mk-card p-4 space-y-3">
+                            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-gray-800 pb-2">
+                                <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-emerald-500"></i> Gerar Lote de Vouchers</h2>
+                                <span class="text-[10px] text-gray-400">Aplique online na RB ou exporte .rsc para execução manual</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">RouterBoard Alvo *</label>
+                                    <select id="wifi-batch-rb" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Plano *</label>
+                                    <select id="wifi-batch-plan" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Quantidade *</label>
+                                    <input type="number" id="wifi-batch-qty" min="1" max="500" value="20" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Prefixo (opcional)</label>
+                                    <input type="text" id="wifi-batch-prefix" maxlength="6" placeholder="Ex: LOJA" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono uppercase">
+                                </div>
+                            </div>
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <label class="flex items-start gap-2 text-[11px] text-gray-400 cursor-pointer">
+                                    <input type="checkbox" id="wifi-batch-setup-hotspot" class="mt-0.5 rounded bg-gray-900 border-gray-700 text-blue-600">
+                                    <span>Incluir configuração básica de Hotspot na Bridge principal (apenas se ainda não existir Hotspot na RB)</span>
+                                </label>
+                                <button onclick="appUI.generateWifiBatch()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer shadow-sm shrink-0"><i class="fa-solid fa-ticket mr-1"></i> Gerar Lote de Vouchers</button>
+                            </div>
+                        </div>
+
+                        <div id="wifi-batches-list" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3.6: FILTRO DE CONTEÚDO (DNS FIREWALL OPEN SOURCE) -->
+            <div id="tab-content-filter" class="tab-content hidden space-y-5">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-filter-circle-dollar text-emerald-500 mr-2 sm:mr-3"></i> Filtro de Conteúdo — DNS Firewall Open Source
+                        </h1>
+                        <p class="text-xs text-gray-400 mt-1">Sincronize blocklists open-source confiáveis, escolha quais RouterBoards recebem o filtro e aplique via API (entradas <code>/ip dns static</code> com comentário <code>RBM_CF</code>) ou exporte script .rsc.</p>
+                    </div>
+                    <button onclick="appUI.syncContentFilterSources()" id="cf-sync-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 rounded-lg text-xs font-bold cursor-pointer shadow-sm shrink-0">
+                        <i class="fa-solid fa-cloud-arrow-down mr-1"></i> Sincronizar Listas Selecionadas
+                    </button>
+                </div>
+
+                <div class="bg-blue-950/60 border border-blue-500/40 rounded-xl p-3.5 text-[11px] text-blue-200 leading-relaxed">
+                    <strong class="text-blue-300"><i class="fa-solid fa-circle-info mr-1"></i> Como funciona:</strong> as listas open-source são baixadas e cacheadas localmente em <code>data/content_filter/</code>. Ao ativar o filtro em uma RB, o sistema remove entradas antigas <code>RBM_CF</code> e cria registros DNS estáticos apontando os domínios bloqueados para <code>0.0.0.0</code>, mantendo <code>allow-remote-requests=yes</code>. Os clientes devem usar a RB como servidor DNS (normalmente via DHCP). Respeite a licença de cada lista.
+                </div>
+
+                <div class="mk-card p-4 space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-gray-800 pb-2">
+                        <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-database text-blue-500"></i> Fontes Open-Source de Bloqueio</h2>
+                        <span class="text-[11px] text-gray-400">Selecione as listas usadas ao aplicar/exportar</span>
+                    </div>
+                    <div id="cf-sources-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                </div>
+
+                <div class="mk-card p-4 space-y-3">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-gray-800 pb-2">
+                        <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-server text-cyan-500"></i> Aplicação por RouterBoard</h2>
+                        <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                            <label class="text-gray-400">Máx. domínios por RB:</label>
+                            <select id="cf-max-domains" class="bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white">
+                                <option value="250">250 domínios</option>
+                                <option value="500" selected>500 domínios</option>
+                                <option value="1000">1000 domínios</option>
+                                <option value="2000">2000 domínios</option>
+                                <option value="5000">5000 domínios</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="cf-devices-list" class="space-y-2"></div>
                 </div>
             </div>
 
@@ -1630,6 +1817,7 @@
     <!-- Módulos da Arquitetura Limpa -->
     <script src="js/database.js"></script>
     <script src="js/routeros_generator.js"></script>
+    <script src="js/wifi_monetization.js"></script>
     <script src="js/connection_engine.js"></script>
     <script src="js/audit_engine.js"></script>
     <script src="js/ui_components.js"></script>

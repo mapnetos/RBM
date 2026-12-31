@@ -144,6 +144,17 @@ class DbStorage {
     }
 
     /**
+     * Salva script .rsc de filtro de conteúdo DNS em data/scripts/.
+     */
+    saveContentFilterScript(alias, scriptContent) {
+        const cleanName = String(alias || 'rb').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'rb';
+        const fileName = `filtro_conteudo_${cleanName}.rsc`;
+        const fullPath = path.join(this.scriptsDir, fileName);
+        fs.writeFileSync(fullPath, String(scriptContent || ''), 'utf-8');
+        return { fileName, fullPath };
+    }
+
+    /**
      * Salva o pacote de provisionamento offline (script .rsc + instruções .md) em data/scripts/.
      */
     saveOfflinePackage(payload = {}) {

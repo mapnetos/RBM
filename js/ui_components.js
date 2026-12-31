@@ -20,6 +20,9 @@ class UIComponents {
         this.activeOfflinePackage = null;
         this.pendingVpnCertificate = null;
         this._lastVpnType = 'openvpn';
+        this.cfSources = [];
+        this.cfSelectedSourceIds = null;
+        this.cfSourcesLoaded = false;
     }
 
     init() {
@@ -31,6 +34,9 @@ class UIComponents {
         this.updateDashboardStats();
         this.renderInventoryTable();
         this.renderAutomationCatalog();
+        this.renderWifiMonetization();
+        this.renderContentFilter();
+        this.loadContentFilterSources();
         this.renderLogs();
         this.updateDatabasePanel();
     }
@@ -41,10 +47,10 @@ class UIComponents {
         const target = document.getElementById('tab-' + tabId);
         if (target) target.classList.remove('hidden');
 
-        ['dashboard', 'rb-management', 'automation', 'audit', 'logs', 'settings'].forEach(t => {
+        ['dashboard', 'rb-management', 'automation', 'audit', 'wifi-monetization', 'content-filter', 'logs', 'settings'].forEach(t => {
             const nav = document.getElementById('nav-' + t);
             if (!nav) return;
-            const base = 'flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg font-medium transition whitespace-nowrap shrink-0 text-sm';
+            const base = 'flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 md:py-2.5 rounded-lg font-medium transition whitespace-nowrap shrink-0 text-sm';
             if (t === tabId) {
                 nav.className = `${base} bg-blue-600 text-white shadow-md shadow-blue-600/20`;
                 nav.setAttribute('aria-current', 'page');
@@ -58,6 +64,8 @@ class UIComponents {
         if (tabId === 'rb-management') this.renderInventoryTable();
         if (tabId === 'automation') this.renderAutomationCatalog();
         if (tabId === 'audit') this.renderAuditSelector();
+        if (tabId === 'wifi-monetization') this.renderWifiMonetization();
+        if (tabId === 'content-filter') { this.renderContentFilter(); if (!this.cfSourcesLoaded) this.loadContentFilterSources(); }
         if (tabId === 'logs') this.renderLogs();
         if (tabId === 'settings') this.updateDatabasePanel();
     }
@@ -2296,7 +2304,7 @@ class UIComponents {
         try {
             return JSON.parse(text);
         } catch (_) {
-            throw new Error(`O servidor local respondeu algo inesperado em ${url} (HTTP ${res.status}). Reinicie o servidor (feche e rode "node server.js" novamente) para carregar a v5.0.0.`);
+            throw new Error(`O servidor local respondeu algo inesperado em ${url} (HTTP ${res.status}). Reinicie o servidor (feche e rode "node server.js" novamente) para carregar a v5.1.0.`);
         }
     }
 
@@ -4096,6 +4104,554 @@ class UIComponents {
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<i class="fa-solid fa-play"></i> Executar e Validar na RB Real';
+        }
+    }
+
+    // =========================================================================
+    // MONETIZAÇÃO WIFI (HOTSPOT / VOUCHERS)
+    // =========================================================================
+    _formatCurrency(value) {
+        return `R$ ${(Number(value) || 0).toFixed(2).replace('.', ',')}`;
+    }
+
+    renderWifiMonetization() {
+        const plans = this.db.getWifiPlans();
+        const batches = this.db.getVoucherBatches();
+        const equipments = this.db.getEquipments();
+        const esc = (v) => this._escapeHtml(v);
+
+        let totalSold = 0;
+        let totalRevenue = 0;
+        let totalVouchers = 0;
+        batches.forEach(b => {
+            const st = window.WifiMonetization.getVoucherStats(b);
+            totalSold += st.sold;
+            totalRevenue += st.revenue;
+            totalVouchers += st.total;
+        });
+        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+        setText('wifi-stat-plans', String(plans.length));
+        setText('wifi-stat-batches', String(batches.length));
+        setText('wifi-stat-sold', `${totalSold}/${totalVouchers}`);
+        setText('wifi-stat-revenue', this._formatCurrency(totalRevenue));
+
+        const rbSelect = document.getElementById('wifi-batch-rb');
+        if (rbSelect) {
+            const prev = rbSelect.value;
+            rbSelect.innerHTML = equipments.length > 0
+                ? equipments.map(eq => `<option value="${eq.id}">${esc(eq.companyAlias)} — ${esc(eq.ip)}</option>`).join('')
+                : '<option value="">Nenhuma RB cadastrada</option>';
+            if (prev && equipments.some(e => String(e.id) === String(prev))) rbSelect.value = prev;
+        }
+        const planSelect = document.getElementById('wifi-batch-plan');
+        if (planSelect) {
+            const prev = planSelect.value;
+            planSelect.innerHTML = plans.length > 0
+                ? plans.map(p => `<option value="${esc(p.id)}">${esc(p.name)} — ${this._formatCurrency(p.price)}</option>`).join('')
+                : '<option value="">Cadastre um plano primeiro</option>';
+            if (prev && plans.some(p => String(p.id) === String(prev))) planSelect.value = prev;
+        }
+
+        const plansList = document.getElementById('wifi-plans-list');
+        if (plansList) {
+            if (plans.length === 0) {
+                plansList.innerHTML = '<div class="text-[11px] text-gray-500 border border-dashed border-gray-700 rounded-lg p-3 text-center">Nenhum plano cadastrado. Crie o primeiro plano acima (ex.: 1 hora / 2M / R$ 5,00).</div>';
+            } else {
+                plansList.innerHTML = plans.map(p => `
+                    <div class="bg-gray-900/60 border border-gray-700 rounded-xl p-3 text-xs space-y-1.5">
+                        <div class="flex justify-between items-start gap-2">
+                            <strong class="text-white">${esc(p.name)}</strong>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">${this._formatCurrency(p.price)}</span>
+                        </div>
+                        <div class="text-[11px] text-gray-400 font-mono">${esc(p.durationMinutes)} min • ${esc(p.rateLimitKbps)} • ${p.dataLimitMB > 0 ? `${esc(p.dataLimitMB)} MB` : 'dados ilimitados'} • ${esc(p.sharedUsers)} disp.</div>
+                        ${p.description ? `<div class="text-[11px] text-gray-500">${esc(p.description)}</div>` : ''}
+                        <div class="flex gap-1.5 pt-1">
+                            <button onclick="appUI.editWifiPlan('${esc(p.id)}')" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 px-2.5 py-1 rounded border border-blue-500/30 text-[11px] cursor-pointer"><i class="fa-solid fa-pen mr-1"></i>Editar</button>
+                            <button onclick="appUI.deleteWifiPlan('${esc(p.id)}')" class="bg-red-600/20 hover:bg-red-600/40 text-red-300 px-2.5 py-1 rounded border border-red-500/30 text-[11px] cursor-pointer"><i class="fa-solid fa-trash mr-1"></i>Excluir</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        const batchesList = document.getElementById('wifi-batches-list');
+        if (batchesList) {
+            if (batches.length === 0) {
+                batchesList.innerHTML = '<div class="mk-card p-5 text-center text-xs text-gray-500 border border-dashed border-gray-700">Nenhum lote de vouchers gerado ainda. Escolha uma RB, um plano e a quantidade acima para começar.</div>';
+            } else {
+                batchesList.innerHTML = batches.map(b => {
+                    const st = window.WifiMonetization.getVoucherStats(b);
+                    const equipment = equipments.find(e => Number(e.id) === Number(b.equipmentId));
+                    const plan = this.db.getWifiPlanById(b.planId) || b.planSnapshot || { name: b.planName || 'Plano' };
+                    const vouchersRows = (b.vouchers || []).map(v => `
+                        <div class="flex items-center justify-between gap-2 bg-gray-900/60 border border-gray-700 rounded-lg px-2.5 py-1.5 text-[11px]">
+                            <span class="font-mono font-bold text-white">${esc(v.code)}</span>
+                            <span class="font-mono text-gray-400">Senha: ${esc(v.password || v.code)}</span>
+                            <button onclick="appUI.toggleVoucherSold('${esc(b.id)}','${esc(v.code)}', ${v.sold ? 'false' : 'true'})" class="px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${v.sold ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-gray-700/60 text-gray-300 border-gray-600'}">
+                                ${v.sold ? 'Vendido' : 'Disponível'}
+                            </button>
+                        </div>
+                    `).join('');
+                    return `
+                        <div class="mk-card p-4 space-y-3">
+                            <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h3 class="text-sm font-bold text-white">${esc(b.id)}</h3>
+                                        <span class="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 text-[10px] font-bold">${esc(plan.name || b.planName || 'Plano')}</span>
+                                        <span class="text-[11px] text-gray-400 font-mono">${esc(b.equipmentAlias || (equipment && equipment.companyAlias) || 'RB')}</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-400 mt-1">${b.vouchers.length} voucher(s) • ${st.sold} vendido(s) • ${st.available} disponível(is) • Receita ${this._formatCurrency(st.revenue)} • Criado em ${b.createdAt ? new Date(b.createdAt).toLocaleString('pt-BR') : 'N/D'}</div>
+                                </div>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button onclick="appUI.printWifiBatch('${esc(b.id)}')" class="bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"><i class="fa-solid fa-print mr-1"></i>Imprimir</button>
+                                    <button onclick="appUI.downloadWifiBatchScript('${esc(b.id)}')" class="bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/40 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"><i class="fa-solid fa-file-code mr-1"></i>Baixar .RSC</button>
+                                    <button onclick="appUI.applyWifiBatchOnline('${esc(b.id)}')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>Aplicar na RB</button>
+                                    <button onclick="appUI.copyWifiBatchCodes('${esc(b.id)}')" class="bg-gray-700/60 hover:bg-gray-600/60 text-gray-200 border border-gray-600 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"><i class="fa-solid fa-copy mr-1"></i>Copiar</button>
+                                    <button onclick="appUI.deleteWifiBatch('${esc(b.id)}')" class="bg-red-600/20 hover:bg-red-600/40 text-red-300 border border-red-500/30 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </div>
+                            <details class="text-xs">
+                                <summary class="cursor-pointer text-blue-400 font-semibold text-[11px] select-none">Ver vouchers do lote (${b.vouchers.length})</summary>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-1.5 mt-2 max-h-64 overflow-y-auto pr-1">${vouchersRows}</div>
+                            </details>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    resetWifiPlanForm() {
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('wifi-plan-id', '');
+        setVal('wifi-plan-name', '');
+        setVal('wifi-plan-duration', '60');
+        setVal('wifi-plan-price', '5.00');
+        setVal('wifi-plan-rate', '2M/2M');
+        setVal('wifi-plan-data', '0');
+        setVal('wifi-plan-shared', '1');
+        setVal('wifi-plan-desc', '');
+    }
+
+    editWifiPlan(planId) {
+        const plan = this.db.getWifiPlanById(planId);
+        if (!plan) return;
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('wifi-plan-id', plan.id);
+        setVal('wifi-plan-name', plan.name);
+        setVal('wifi-plan-duration', plan.durationMinutes);
+        setVal('wifi-plan-price', Number(plan.price).toFixed(2));
+        setVal('wifi-plan-rate', plan.rateLimitKbps);
+        setVal('wifi-plan-data', plan.dataLimitMB);
+        setVal('wifi-plan-shared', plan.sharedUsers || 1);
+        setVal('wifi-plan-desc', plan.description || '');
+        document.getElementById('wifi-plan-name')?.focus();
+    }
+
+    async saveWifiPlanForm(event) {
+        event.preventDefault();
+        const name = (document.getElementById('wifi-plan-name')?.value || '').trim();
+        if (!name) { this.showToast('Informe o nome do plano WiFi.', 'warning'); return; }
+        const payload = {
+            id: document.getElementById('wifi-plan-id')?.value || null,
+            name,
+            durationMinutes: document.getElementById('wifi-plan-duration')?.value || 60,
+            price: document.getElementById('wifi-plan-price')?.value || 0,
+            rateLimitKbps: (document.getElementById('wifi-plan-rate')?.value || '2M/2M').trim(),
+            dataLimitMB: document.getElementById('wifi-plan-data')?.value || 0,
+            sharedUsers: document.getElementById('wifi-plan-shared')?.value || 1,
+            description: (document.getElementById('wifi-plan-desc')?.value || '').trim()
+        };
+        await this.db.saveWifiPlan(payload);
+        this.resetWifiPlanForm();
+        this.renderWifiMonetization();
+        this.updateDatabasePanel();
+        this.showToast(payload.id ? 'Plano WiFi atualizado!' : 'Plano WiFi criado com sucesso!');
+    }
+
+    async deleteWifiPlan(planId) {
+        const plan = this.db.getWifiPlanById(planId);
+        if (!plan) return;
+        if (!confirm(`Excluir o plano WiFi "${plan.name}"? Os lotes já gerados mantêm o snapshot do plano.`)) return;
+        await this.db.deleteWifiPlan(planId);
+        this.renderWifiMonetization();
+        this.updateDatabasePanel();
+        this.showToast('Plano WiFi excluído.');
+    }
+
+    async generateWifiBatch() {
+        const equipments = this.db.getEquipments();
+        const rbId = document.getElementById('wifi-batch-rb')?.value;
+        const planId = document.getElementById('wifi-batch-plan')?.value;
+        const qty = Math.max(1, Math.min(500, parseInt(document.getElementById('wifi-batch-qty')?.value, 10) || 0));
+        const prefix = (document.getElementById('wifi-batch-prefix')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 6);
+        const setupHotspot = Boolean(document.getElementById('wifi-batch-setup-hotspot')?.checked);
+        const equipment = equipments.find(e => String(e.id) === String(rbId));
+        const plan = this.db.getWifiPlanById(planId);
+        if (!equipment) { this.showToast('Selecione a RouterBoard alvo do lote.', 'warning'); return; }
+        if (!plan) { this.showToast('Cadastre e selecione um plano WiFi antes de gerar vouchers.', 'warning'); return; }
+        if (!qty || qty < 1) { this.showToast('Informe uma quantidade válida de vouchers (1 a 500).', 'warning'); return; }
+
+        const existingCodes = new Set();
+        this.db.getVoucherBatches().forEach(b => (b.vouchers || []).forEach(v => existingCodes.add(v.code)));
+        const vouchers = [];
+        for (let i = 0; i < qty; i++) {
+            const code = window.WifiMonetization.generateVoucherCode(prefix, existingCodes);
+            existingCodes.add(code);
+            vouchers.push({ code, password: window.WifiMonetization.generateVoucherPassword(), sold: false, soldAt: null });
+        }
+        const batch = {
+            id: `LOTE-${Date.now().toString(36).toUpperCase()}`,
+            planId: plan.id,
+            planName: plan.name,
+            planSnapshot: JSON.parse(JSON.stringify(plan)),
+            equipmentId: equipment.id,
+            equipmentAlias: equipment.companyAlias,
+            priceSnapshot: Number(plan.price) || 0,
+            prefix,
+            setupHotspot,
+            createdAt: new Date().toISOString(),
+            vouchers
+        };
+        await this.db.saveVoucherBatch(batch);
+        await this.db.addStructuredLog({
+            equipmentId: equipment.id,
+            equipmentAlias: equipment.companyAlias,
+            type: 'SUCCESS',
+            step: 'WIFI_VOUCHER_BATCH',
+            message: `[MONETIZACAO WIFI] Lote ${batch.id} gerado com ${qty} voucher(s) do plano "${plan.name}" (${this._formatCurrency(batch.priceSnapshot)} cada) para ${equipment.companyAlias}.`
+        });
+        this.renderWifiMonetization();
+        this.updateDatabasePanel();
+        this.showToast(`Lote ${batch.id} gerado com ${qty} voucher(s)!`);
+    }
+
+    async toggleVoucherSold(batchId, code, sold) {
+        await this.db.setVoucherSold(batchId, code, sold);
+        this.renderWifiMonetization();
+        this.updateDatabasePanel();
+        this.showToast(`Voucher ${code} marcado como ${sold ? 'VENDIDO' : 'DISPONÍVEL'}.`, sold ? 'success' : 'info');
+    }
+
+    printWifiBatch(batchId) {
+        const batch = this.db.getVoucherBatchById(batchId);
+        if (!batch) return;
+        const equipment = this.db.getEquipmentById(batch.equipmentId) || { companyAlias: batch.equipmentAlias, companyName: '' };
+        const plan = this.db.getWifiPlanById(batch.planId) || batch.planSnapshot || { name: batch.planName };
+        const html = window.WifiMonetization.buildPrintableVouchersHtml({ equipment, plan, batch });
+        const win = window.open('', '_blank', 'width=980,height=720');
+        if (!win) { this.showToast('Bloqueador de pop-up impediu abrir a impressão. Permita pop-ups para localhost.', 'warning'); return; }
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+    }
+
+    downloadWifiBatchScript(batchId) {
+        const batch = this.db.getVoucherBatchById(batchId);
+        if (!batch) return;
+        const equipment = this.db.getEquipmentById(batch.equipmentId) || { companyAlias: batch.equipmentAlias, networkInterfaces: [] };
+        const plan = this.db.getWifiPlanById(batch.planId) || batch.planSnapshot || { name: batch.planName };
+        const script = window.WifiMonetization.buildHotspotScript({ equipment, plan, batch, includeSetup: Boolean(batch.setupHotspot) });
+        this._downloadTextFile(`${batch.id.toLowerCase()}_vouchers.rsc`, script, 'text/plain;charset=utf-8');
+        this.showToast(`Script ${batch.id.toLowerCase()}_vouchers.rsc baixado!`);
+    }
+
+    copyWifiBatchCodes(batchId) {
+        const batch = this.db.getVoucherBatchById(batchId);
+        if (!batch) return;
+        const plan = this.db.getWifiPlanById(batch.planId) || batch.planSnapshot || { name: batch.planName };
+        const text = (batch.vouchers || []).map(v => `${v.code} | senha: ${v.password || v.code} | ${plan.name}`).join('\n');
+        navigator.clipboard.writeText(text);
+        this.showToast(`${(batch.vouchers || []).length} voucher(s) copiados para a área de transferência!`);
+    }
+
+    async applyWifiBatchOnline(batchId) {
+        const batch = this.db.getVoucherBatchById(batchId);
+        if (!batch) return;
+        const equipment = this.db.getEquipmentById(batch.equipmentId);
+        if (!equipment) { this.showToast('A RouterBoard deste lote não está mais cadastrada.', 'error'); return; }
+        const plan = this.db.getWifiPlanById(batch.planId) || batch.planSnapshot || { name: batch.planName };
+        if (!confirm(`Aplicar ${batch.vouchers.length} voucher(s) do lote ${batch.id} no Hotspot da RB ${equipment.companyAlias} (${equipment.ip})?`)) return;
+        const script = window.WifiMonetization.buildHotspotScript({ equipment, plan, batch, includeSetup: Boolean(batch.setupHotspot) });
+        this.showToast(`Aplicando vouchers do lote ${batch.id} em ${equipment.companyAlias}...`, 'info');
+        try {
+            await this.conn.executeInteractiveCommand(equipment, script);
+            await this.db.addStructuredLog({
+                equipmentId: equipment.id, equipmentAlias: equipment.companyAlias, type: 'SUCCESS',
+                step: 'WIFI_VOUCHERS_APPLIED',
+                message: `[MONETIZACAO WIFI] Lote ${batch.id} (${batch.vouchers.length} vouchers) aplicado no Hotspot da RB ${equipment.companyAlias}.`
+            });
+            this.showToast(`Lote ${batch.id} aplicado com sucesso na RB ${equipment.companyAlias}!`);
+            this.updateDashboardStats();
+            this.renderLogs();
+        } catch (err) {
+            await this.db.addStructuredLog({
+                equipmentId: equipment.id, equipmentAlias: equipment.companyAlias, type: 'ERROR',
+                step: 'WIFI_VOUCHERS_APPLY_ERROR',
+                message: `[MONETIZACAO WIFI] Falha ao aplicar lote ${batch.id} em ${equipment.companyAlias}: ${err.message}`
+            });
+            this.showToast(`Falha ao aplicar vouchers na RB: ${err.message}`, 'error');
+        }
+    }
+
+    async deleteWifiBatch(batchId) {
+        if (!confirm(`Excluir o lote de vouchers ${batchId}? Esta ação remove os códigos do banco local (não remove usuários já aplicados na RB).`)) return;
+        await this.db.deleteVoucherBatch(batchId);
+        this.renderWifiMonetization();
+        this.updateDatabasePanel();
+        this.showToast('Lote de vouchers excluído.');
+    }
+
+    // =========================================================================
+    // FILTRO DE CONTEÚDO (DNS FIREWALL OPEN SOURCE)
+    // =========================================================================
+    async loadContentFilterSources() {
+        const container = document.getElementById('cf-sources-list');
+        if (container && !this.cfSourcesLoaded) {
+            container.innerHTML = '<div class="md:col-span-2 text-xs text-gray-400 py-4 text-center"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Carregando fontes open-source...</div>';
+        }
+        try {
+            const res = await fetch('/api/content-filter/sources');
+            const data = await res.json();
+            if (!data.ok) throw new Error(data.error || 'Falha ao carregar fontes.');
+            this.cfSources = data.sources || [];
+            if (!Array.isArray(this.cfSelectedSourceIds)) {
+                this.cfSelectedSourceIds = this.cfSources.map(s => s.id);
+            } else {
+                this.cfSelectedSourceIds = this.cfSelectedSourceIds.filter(id => this.cfSources.some(s => s.id === id));
+                if (this.cfSelectedSourceIds.length === 0) this.cfSelectedSourceIds = this.cfSources.map(s => s.id);
+            }
+            this.cfSourcesLoaded = true;
+            this.renderContentFilter();
+        } catch (err) {
+            this.cfSourcesLoaded = false;
+            if (container) {
+                container.innerHTML = `<div class="md:col-span-2 bg-red-950/40 border border-red-500/40 rounded-lg p-3 text-xs text-red-200"><strong>Erro ao carregar fontes:</strong> ${this._escapeHtml(err.message)}. Verifique se o servidor foi reiniciado (node server.js). <button onclick="appUI.loadContentFilterSources()" class="underline font-semibold ml-1 cursor-pointer">Tentar novamente</button></div>`;
+            }
+        }
+    }
+
+    onCfSourceChanged() {
+        this.cfSelectedSourceIds = Array.from(document.querySelectorAll('.cf-source-cb:checked')).map(cb => cb.value);
+    }
+
+    getSelectedCfSourceIds() {
+        const domChecked = Array.from(document.querySelectorAll('.cf-source-cb:checked')).map(cb => cb.value);
+        if (document.querySelector('.cf-source-cb')) return domChecked;
+        if (Array.isArray(this.cfSelectedSourceIds) && this.cfSelectedSourceIds.length > 0) return this.cfSelectedSourceIds;
+        return (this.cfSources || []).map(s => s.id);
+    }
+
+    renderContentFilter() {
+        const esc = (v) => this._escapeHtml(v);
+        const sourcesEl = document.getElementById('cf-sources-list');
+        const devicesEl = document.getElementById('cf-devices-list');
+        const selectedIds = this.getSelectedCfSourceIds();
+
+        if (sourcesEl) {
+            if (!this.cfSourcesLoaded) {
+                if (!sourcesEl.innerHTML.trim()) sourcesEl.innerHTML = '<div class="md:col-span-2 text-xs text-gray-400 py-4 text-center">Carregando fontes...</div>';
+            } else if (!this.cfSources || this.cfSources.length === 0) {
+                sourcesEl.innerHTML = '<div class="md:col-span-2 text-xs text-gray-500">Nenhuma fonte disponível.</div>';
+            } else {
+                sourcesEl.innerHTML = this.cfSources.map(src => {
+                    const checked = selectedIds.includes(src.id);
+                    const countLabel = src.cached ? `${Number(src.cachedCount || 0).toLocaleString('pt-BR')} domínio(s) em cache` : 'Ainda não sincronizada';
+                    const syncLabel = src.lastSync ? `Última sync: ${new Date(src.lastSync).toLocaleString('pt-BR')}` : 'Nunca sincronizada';
+                    return `
+                        <div class="bg-gray-900/60 border ${checked ? 'border-blue-500/50' : 'border-gray-700'} rounded-xl p-3.5 space-y-2 text-xs">
+                            <div class="flex items-start justify-between gap-2">
+                                <label class="flex items-start gap-2 cursor-pointer min-w-0">
+                                    <input type="checkbox" class="cf-source-cb mt-0.5 rounded bg-gray-900 border-gray-700 text-blue-600" value="${esc(src.id)}" ${checked ? 'checked' : ''} onchange="appUI.onCfSourceChanged()">
+                                    <span class="min-w-0">
+                                        <strong class="text-white block">${esc(src.name)}</strong>
+                                        <span class="text-[10px] text-gray-400 block">${esc(src.description || '')}</span>
+                                    </span>
+                                </label>
+                                <a href="${esc(src.homepage || src.url)}" target="_blank" rel="noopener" class="text-[10px] text-blue-400 hover:underline shrink-0">Fonte</a>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 text-[10px]">
+                                <span class="px-2 py-0.5 rounded-full ${src.cached ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-gray-700/60 text-gray-400 border border-gray-600'}">${esc(countLabel)}</span>
+                                <span class="px-2 py-0.5 rounded-full bg-gray-700/60 text-gray-300 border border-gray-600">Licença: ${esc(src.license || 'Ver projeto')}</span>
+                            </div>
+                            <div class="text-[10px] text-gray-500">${esc(syncLabel)}</div>
+                            ${src.lastError ? `<div class="text-[10px] text-red-400 break-words">Último erro: ${esc(src.lastError)}</div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        if (devicesEl) {
+            const equipments = this.db.getEquipments();
+            if (equipments.length === 0) {
+                devicesEl.innerHTML = '<div class="text-xs text-gray-500 py-4 text-center">Nenhuma RouterBoard cadastrada.</div>';
+            } else {
+                const maxSel = document.getElementById('cf-max-domains');
+                devicesEl.innerHTML = equipments.map(eq => {
+                    const cfg = (eq.contentFilter && typeof eq.contentFilter === 'object') ? eq.contentFilter : {};
+                    const enabled = Boolean(cfg.enabled);
+                    const appliedInfo = cfg.appliedAt
+                        ? `${cfg.status === 'removed' ? 'Removido' : 'Aplicado'} em ${new Date(cfg.appliedAt).toLocaleString('pt-BR')}${cfg.appliedCount ? ` • ${cfg.appliedCount} domínio(s)` : ''}`
+                        : (enabled ? 'Marcado para filtro — ainda não aplicado' : 'Sem filtro de conteúdo');
+                    return `
+                        <div class="bg-gray-900/60 border ${enabled ? 'border-emerald-500/40' : 'border-gray-700'} rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <strong class="text-white text-sm">${esc(eq.companyAlias)}</strong>
+                                    <span class="text-[11px] text-gray-400 font-mono">${esc(eq.ip)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${enabled ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-gray-700/60 text-gray-400 border border-gray-600'}">${enabled ? 'Filtro habilitado' : 'Filtro desativado'}</span>
+                                </div>
+                                <div class="text-[11px] text-gray-400">${esc(appliedInfo)}</div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <label class="flex items-center gap-1.5 text-[11px] text-gray-300 bg-gray-800 border border-gray-700 rounded-lg px-2.5 py-2 cursor-pointer">
+                                    <input type="checkbox" class="cf-device-cb rounded bg-gray-900 border-gray-700 text-emerald-600" data-eq-id="${eq.id}" ${enabled ? 'checked' : ''} onchange="appUI.toggleContentFilterForEquipment(${eq.id}, this.checked)">
+                                    <span>Usar filtro nesta RB</span>
+                                </label>
+                                <button onclick="appUI.applyContentFilterOnRb(${eq.id}, true)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-[11px] font-bold cursor-pointer"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>Aplicar Online</button>
+                                <button onclick="appUI.applyContentFilterOnRb(${eq.id}, false)" class="bg-red-600/20 hover:bg-red-600/40 text-red-300 border border-red-500/30 px-3 py-2 rounded-lg text-[11px] font-semibold cursor-pointer"><i class="fa-solid fa-eraser mr-1"></i>Remover</button>
+                                <button onclick="appUI.exportContentFilterScript(${eq.id})" class="bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-500/40 px-3 py-2 rounded-lg text-[11px] font-semibold cursor-pointer"><i class="fa-solid fa-file-code mr-1"></i>Baixar .RSC</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    async syncContentFilterSources() {
+        const btn = document.getElementById('cf-sync-btn');
+        const sourceIds = this.getSelectedCfSourceIds();
+        if (sourceIds.length === 0) { this.showToast('Selecione pelo menos uma fonte open-source para sincronizar.', 'warning'); return; }
+        const originalHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Sincronizando listas...'; }
+        this.showToast('Baixando e processando listas open-source...', 'info');
+        try {
+            const res = await this._postJsonSafe('/api/content-filter/sync', { sourceIds });
+            if (!res.ok && !res.results) throw new Error(res.error || 'Falha ao sincronizar listas.');
+            const okResults = (res.results || []).filter(r => r.ok);
+            const failResults = (res.results || []).filter(r => !r.ok);
+            this.cfSources = res.sources || this.cfSources;
+            await this.db.addStructuredLog({
+                equipmentId: 'CONTENT_FILTER', equipmentAlias: 'FILTRO_CONTEUDO', type: failResults.length ? 'WARNING' : 'SUCCESS',
+                step: 'CF_SYNC_LISTS',
+                message: `[FILTRO CONTEUDO] Sincronização concluída: ${okResults.map(r => `${r.name} (${r.count})`).join(', ') || 'nenhuma'}${failResults.length ? ` | Falhas: ${failResults.map(r => `${r.name}: ${r.error}`).join('; ')}` : ''}`
+            });
+            this.renderContentFilter();
+            this.showToast(okResults.length > 0 ? `Listas sincronizadas: ${okResults.map(r => `${r.name.split(' ')[0]} (${r.count})`).join(', ')}${failResults.length ? ` • ${failResults.length} falha(s)` : ''}` : 'Nenhuma lista sincronizada. Verifique a conexão com a internet.', okResults.length > 0 ? 'success' : 'error');
+            this.renderLogs();
+        } catch (err) {
+            this.showToast(`Erro ao sincronizar listas: ${err.message}`, 'error');
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
+        }
+    }
+
+    async toggleContentFilterForEquipment(equipmentId, enabled) {
+        const eq = this.db.getEquipmentById(equipmentId);
+        if (!eq) return;
+        const cfg = (eq.contentFilter && typeof eq.contentFilter === 'object') ? eq.contentFilter : {};
+        const maxDomains = Number(document.getElementById('cf-max-domains')?.value || 500);
+        const updatedCfg = {
+            ...cfg,
+            enabled: Boolean(enabled),
+            sourceIds: this.getSelectedCfSourceIds(),
+            maxDomains,
+            updatedAt: new Date().toISOString()
+        };
+        await this.db.saveEquipment({ ...eq, contentFilter: updatedCfg });
+        this.renderContentFilter();
+        this.updateDatabasePanel();
+        this.showToast(enabled ? `Filtro de conteúdo habilitado no cadastro de ${eq.companyAlias}. Clique em "Aplicar Online" ou baixe o .RSC.` : `Filtro de conteúdo desabilitado no cadastro de ${eq.companyAlias}.`);
+    }
+
+    async applyContentFilterOnRb(equipmentId, enabled = true) {
+        const eq = this.db.getEquipmentById(equipmentId);
+        if (!eq) return;
+        const sourceIds = this.getSelectedCfSourceIds();
+        const maxDomains = Number(document.getElementById('cf-max-domains')?.value || 500);
+        if (enabled && sourceIds.length === 0) {
+            this.showToast('Selecione pelo menos uma fonte open-source antes de aplicar o filtro.', 'warning');
+            return;
+        }
+        if (enabled && !confirm(`Aplicar filtro de conteúdo DNS na RB ${eq.companyAlias} (${eq.ip})? As entradas RBM_CF existentes serão substituídas (até ${maxDomains} domínios).`)) return;
+        if (!enabled && !confirm(`Remover todas as entradas de filtro RBM_CF da RB ${eq.companyAlias} (${eq.ip})?`)) return;
+        this.showToast(enabled ? `Aplicando filtro de conteúdo em ${eq.companyAlias}... (pode levar alguns segundos)` : `Removendo filtro de conteúdo de ${eq.companyAlias}...`, 'info');
+        try {
+            const res = await this._postJsonSafe('/api/content-filter/apply', {
+                ip: eq.ip,
+                mac: eq.mac,
+                port: Number(eq.apiPort) || 8728,
+                username: eq.username || 'admin',
+                password: eq.password || '',
+                alias: eq.companyAlias,
+                equipment: eq,
+                enabled,
+                sourceIds,
+                maxDomains
+            });
+            if (!res.ok) throw new Error(res.error || 'Falha ao aplicar filtro na RB.');
+            const updatedCfg = {
+                ...(eq.contentFilter || {}),
+                enabled: Boolean(enabled),
+                sourceIds,
+                maxDomains,
+                status: enabled ? 'applied' : 'removed',
+                appliedAt: new Date().toISOString(),
+                appliedCount: enabled ? (res.verifiedCount !== undefined ? res.verifiedCount : res.appliedCount) : 0,
+                lastMessage: res.message || ''
+            };
+            await this.db.saveEquipment({ ...eq, contentFilter: updatedCfg });
+            await this.db.addStructuredLog({
+                equipmentId: eq.id, equipmentAlias: eq.companyAlias, type: 'SUCCESS', step: 'CF_APPLY_RB',
+                message: `[FILTRO CONTEUDO] ${res.message || 'Operação concluída.'}`
+            });
+            this.renderContentFilter();
+            this.updateDatabasePanel();
+            this.showToast(res.message || (enabled ? 'Filtro de conteúdo aplicado!' : 'Filtro de conteúdo removido!'));
+            this.renderLogs();
+        } catch (err) {
+            await this.db.addStructuredLog({
+                equipmentId: eq.id, equipmentAlias: eq.companyAlias, type: 'ERROR', step: 'CF_APPLY_ERROR',
+                message: `[FILTRO CONTEUDO] Falha em ${eq.companyAlias}: ${err.message}`
+            });
+            this.showToast(`Falha no filtro de conteúdo: ${err.message}`, 'error');
+            this.renderLogs();
+        }
+    }
+
+    async exportContentFilterScript(equipmentId) {
+        const eq = this.db.getEquipmentById(equipmentId);
+        if (!eq) return;
+        const checkbox = document.querySelector(`.cf-device-cb[data-eq-id="${equipmentId}"]`);
+        const enabled = checkbox ? Boolean(checkbox.checked) : Boolean(eq.contentFilter && eq.contentFilter.enabled);
+        const sourceIds = this.getSelectedCfSourceIds();
+        const maxDomains = Number(document.getElementById('cf-max-domains')?.value || 500);
+        if (enabled && sourceIds.length === 0) { this.showToast('Selecione pelo menos uma fonte open-source para exportar o filtro.', 'warning'); return; }
+        try {
+            const res = await this._postJsonSafe('/api/content-filter/export', {
+                alias: eq.companyAlias,
+                equipment: eq,
+                enabled,
+                sourceIds,
+                maxDomains
+            });
+            if (!res.ok) throw new Error(res.error || 'Falha ao gerar script.');
+            this._downloadTextFile(res.scriptFileName, res.scriptContent, 'text/plain;charset=utf-8');
+            const cfg = { ...(eq.contentFilter || {}), enabled, sourceIds, maxDomains, exportedAt: new Date().toISOString(), exportedFile: res.scriptFileName };
+            await this.db.saveEquipment({ ...eq, contentFilter: cfg });
+            await this.db.addStructuredLog({
+                equipmentId: eq.id, equipmentAlias: eq.companyAlias, type: 'SUCCESS', step: 'CF_EXPORT_RSC',
+                message: `[FILTRO CONTEUDO] Script ${res.scriptFileName} gerado (${enabled ? `${res.domainCount} domínio(s)` : 'modo remoção'}) e salvo em data/scripts.`
+            });
+            this.renderContentFilter();
+            this.updateDatabasePanel();
+            this.showToast(`Script ${res.scriptFileName} baixado (${enabled ? `${res.domainCount} domínios` : 'remoção de filtro'})!`);
+            this.renderLogs();
+        } catch (err) {
+            this.showToast(`Erro ao exportar filtro: ${err.message}`, 'error');
         }
     }
 

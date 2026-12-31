@@ -13,7 +13,7 @@ class DatabaseManager {
         this.transactionLock = false;
 
         this.state = {
-            version: '5.0.0',
+            version: '5.1.0',
             lastTransactionId: null,
             updatedAt: new Date().toISOString(),
             equipments: [],
@@ -21,7 +21,9 @@ class DatabaseManager {
             credentialsVault: [],
             transactions: [],
             automationCommands: [],
-            automationRoutines: []
+            automationRoutines: [],
+            wifiPlans: [],
+            voucherBatches: []
         };
     }
 
@@ -865,7 +867,9 @@ class DatabaseManager {
                     : this._getDefaultAutomationCommands(),
                 automationRoutines: Array.isArray(loaded.automationRoutines) && loaded.automationRoutines.length > 0
                     ? loaded.automationRoutines
-                    : this._getDefaultAutomationRoutines()
+                    : this._getDefaultAutomationRoutines(),
+                wifiPlans: Array.isArray(loaded.wifiPlans) ? loaded.wifiPlans : [],
+                voucherBatches: Array.isArray(loaded.voucherBatches) ? loaded.voucherBatches : []
             };
             if (!Array.isArray(loaded.automationCommands) || loaded.automationCommands.length === 0 ||
                 !Array.isArray(loaded.automationRoutines) || loaded.automationRoutines.length === 0) {
@@ -1196,6 +1200,7 @@ class DatabaseManager {
             lastAuditAt: payload.lastAuditAt || null,
             offlineProvisioning: payload.offlineProvisioning || (isEdit && this.getEquipmentById(payload.id) ? (this.getEquipmentById(payload.id).offlineProvisioning || null) : null),
             lastDiagnostic: payload.lastDiagnostic || (isEdit && this.getEquipmentById(payload.id) ? (this.getEquipmentById(payload.id).lastDiagnostic || null) : null),
+            contentFilter: payload.contentFilter || (isEdit && this.getEquipmentById(payload.id) ? (this.getEquipmentById(payload.id).contentFilter || null) : null),
             links: Array.isArray(payload.links) && payload.links.length > 0 ? payload.links : [
                 {
                     name: 'WAN 1',
@@ -1477,6 +1482,94 @@ class DatabaseManager {
             state.automationRoutines = (state.automationRoutines || []).filter(r => String(r.id) !== String(id));
         });
         return true;
+    }
+
+    // =========================================================================
+    // MONETIZAÇÃO WIFI: PLANOS E LOTES DE VOUCHERS
+    // =========================================================================
+    getWifiPlans() {
+        return [...(this.state.wifiPlans || [])];
+    }
+
+    getWifiPlanById(id) {
+        return (this.state.wifiPlans || []).find(p => String(p.id) === String(id)) || null;
+    }
+
+    async saveWifiPlan(payload = {}) {
+        const existing = payload.id ? this.getWifiPlanById(payload.id) : null;
+        const record = {
+            id: existing ? String(existing.id) : ('WIFIPLAN-' + Date.now()),
+            name: String(payload.name || 'Plano WiFi').trim(),
+            durationMinutes: Math.max(1, parseInt(payload.durationMinutes, 10) || 60),
+            rateLimitKbps: String(payload.rateLimitKbps || '2M/2M').trim(),
+            dataLimitMB: Math.max(0, parseInt(payload.dataLimitMB, 10) || 0),
+            sharedUsers: Math.max(1, parseInt(payload.sharedUsers, 10) || 1),
+            price: Math.max(0, Number(payload.price) || 0),
+            description: String(payload.description || '').trim(),
+            updatedAt: new Date().toISOString()
+        };
+        await this.executeTransaction(existing ? 'UPDATE_WIFI_PLAN' : 'CREATE_WIFI_PLAN', async (state) => {
+            if (!Array.isArray(state.wifiPlans)) state.wifiPlans = [];
+            if (existing) {
+                const idx = state.wifiPlans.findIndex(p => String(p.id) === String(record.id));
+                if (idx !== -1) state.wifiPlans[idx] = record;
+            } else {
+                state.wifiPlans.push(record);
+            }
+        });
+        await this.addStructuredLog({ equipmentId: 'WIFI', equipmentAlias: 'MONETIZACAO_WIFI', type: 'SUCCESS', step: 'WIFI_PLAN_SAVE', message: `Plano WiFi "${record.name}" (${record.durationMinutes} min, ${record.rateLimitKbps}, R$ ${record.price.toFixed(2)}) salvo.` });
+        return record;
+    }
+
+    async deleteWifiPlan(id) {
+        await this.executeTransaction('DELETE_WIFI_PLAN', async (state) => {
+            state.wifiPlans = (state.wifiPlans || []).filter(p => String(p.id) !== String(id));
+        });
+        return true;
+    }
+
+    getVoucherBatches() {
+        return [...(this.state.voucherBatches || [])];
+    }
+
+    getVoucherBatchById(id) {
+        return (this.state.voucherBatches || []).find(b => String(b.id) === String(id)) || null;
+    }
+
+    async saveVoucherBatch(batch = {}) {
+        const record = JSON.parse(JSON.stringify(batch));
+        await this.executeTransaction('SAVE_VOUCHER_BATCH', async (state) => {
+            if (!Array.isArray(state.voucherBatches)) state.voucherBatches = [];
+            const idx = state.voucherBatches.findIndex(b => String(b.id) === String(record.id));
+            if (idx !== -1) state.voucherBatches[idx] = record;
+            else state.voucherBatches.unshift(record);
+        });
+        return record;
+    }
+
+    async deleteVoucherBatch(id) {
+        await this.executeTransaction('DELETE_VOUCHER_BATCH', async (state) => {
+            state.voucherBatches = (state.voucherBatches || []).filter(b => String(b.id) !== String(id));
+        });
+        await this.addStructuredLog({ equipmentId: 'WIFI', equipmentAlias: 'MONETIZACAO_WIFI', type: 'WARNING', step: 'WIFI_BATCH_DELETE', message: `Lote de vouchers ${id} removido do banco local.` });
+        return true;
+    }
+
+    async setVoucherSold(batchId, code, sold = true) {
+        let updated = null;
+        await this.executeTransaction('UPDATE_VOUCHER_SALE', async (state) => {
+            const batch = (state.voucherBatches || []).find(b => String(b.id) === String(batchId));
+            if (!batch || !Array.isArray(batch.vouchers)) return;
+            const v = batch.vouchers.find(x => String(x.code) === String(code));
+            if (!v) return;
+            v.sold = Boolean(sold);
+            v.soldAt = sold ? new Date().toISOString() : null;
+            updated = batch;
+        });
+        if (updated) {
+            await this.addStructuredLog({ equipmentId: 'WIFI', equipmentAlias: 'MONETIZACAO_WIFI', type: 'INFO', step: sold ? 'WIFI_VOUCHER_SOLD' : 'WIFI_VOUCHER_AVAILABLE', message: `Voucher ${code} do lote ${batchId} marcado como ${sold ? 'VENDIDO' : 'DISPONIVEL'}.` });
+        }
+        return updated;
     }
 
     exportJsonDatabase() {

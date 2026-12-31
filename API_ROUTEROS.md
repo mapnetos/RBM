@@ -1,6 +1,6 @@
 # Especificação Técnica de Protocolos RouterOS (API 8728, MNDP 5678, MAC-Telnet EC-SRP5 20561 e CLI) — NetAdmin RB Pro (`API_ROUTEROS.md`)
 
-Este documento é a referência técnica de protocolos de rede e automação implementados no **NetAdmin RB Pro (v5.0.0)** para comunicação 100% real com equipamentos **MikroTik RouterBoard (RouterOS v6 e v7)**, incluindo VPN Corporativa Lansoft (OpenVPN com certificado e WireGuard), telemetria de recursos do equipamento e geração do pacote de **provisionamento offline** (`.rsc` + instruções).
+Este documento é a referência técnica de protocolos de rede e automação implementados no **NetAdmin RB Pro (v5.1.0)** para comunicação 100% real com equipamentos **MikroTik RouterBoard (RouterOS v6 e v7)**, incluindo VPN Corporativa Lansoft (OpenVPN com certificado e WireGuard), telemetria de recursos do equipamento e geração do pacote de **provisionamento offline** (`.rsc` + instruções).
 
 ---
 
@@ -114,6 +114,10 @@ Implementado em [backend/routeros_automation_engine.js](file:///d:/Projetos/1%20
 | `POST /api/offline/export` | **Provisionamento Offline (v4.8.0)**: salva em `data/scripts/` a cópia física do script `.rsc` e do arquivo de instruções `.md` gerados no navegador para execução manual, retornando `savedRscPath` e `savedInstructionsPath`. |
 | `POST /api/vpn/certificates/upload` | **Certificado VPN OpenVPN (v4.9.0)**: recebe `{ alias, fileName, contentBase64 }` e grava o arquivo em `data/certificados/<EMPRESA/ALIAS>/<arquivo>` (limite 2 MB; extensões `.crt,.pem,.key,.cer,.ovpn,.p12,.pfx`). |
 | `GET /api/vpn/certificates/file?folder=<ALIAS>&fileName=<arquivo>` | Faz download do certificado armazenado na pasta do equipamento (usado pelo modal de provisionamento offline/instruções). |
+| `GET /api/content-filter/sources` | Lista as fontes open-source de filtro de conteúdo com contagem em cache, licença, última sincronização e último erro. |
+| `POST /api/content-filter/sync` | Baixa e processa as blocklists selecionadas (hosts/adblock/plain domains) gravando cache em `data/content_filter/`. |
+| `POST /api/content-filter/export` | Gera script `.rsc` (ativação ou remoção `RBM_CF`) com os domínios combinados até o limite e salva em `data/scripts/filtro_conteudo_<alias>.rsc`. |
+| `POST /api/content-filter/apply` | Aplica/remove o filtro DNS na RB via API Binária: remove `/ip dns static` com comentário `RBM_CF`, garante `allow-remote-requests=yes` e adiciona `name=<dominio> address=0.0.0.0 comment=RBM_CF`; retorna contagem aplicada/verificada. |
 | `POST /api/credentials-txt` | Grava fisicamente as senhas geradas (`admin` e `Lansoft`) em `data/senhas_provisionadas.txt` e na tabela `credentials_vault` **antes** do envio à RB. |
 | `POST /api/routeros/discover` | Varre simultaneamente a rede via **MNDP Camada 2 (`UDP 5678`)**, tabela ARP (`arp -a`) e portas TCP `8728`/`8291`/`80` (descobrindo inclusive RBs resetadas `0.0.0.0`). |
 | `POST /api/routeros/diagnose` | Testa portas TCP, realiza Bootstrap Camada 2 via MAC-Telnet se a RB estiver sem IP (`0.0.0.0`), autentica na API `8728` e extrai identidade, versão, modelo, serial, CPU, frequência, memória total/livre e storage total/livre (usados nos cards de telemetria do Device Overview). |
@@ -172,6 +176,10 @@ Implementado em [backend/routeros_automation_engine.js](file:///d:/Projetos/1%20
   - Para cada Bridge e cada VLAN de `networkInterfaces`:
     - Se o campo `pool` for **`-`** (ou `nenhum` / `sem dhcp`), **não cria** Pool nem Servidor DHCP para aquela interface (mantendo apenas o IP configurado na Etapa 4).
     - Se o campo `pool` contiver uma faixa (ex: `100-250`, `100 ao 250`, `6-199` ou faixa completa `192.168.1.100-192.168.1.250`), calcula o range dentro da sub-rede CIDR da interface, cria/atualiza o Pool em `/ip/pool`, configura a rede em `/ip/dhcp-server/network` e ativa o servidor em `/ip/dhcp-server` com o `lease-time` configurado na Seção 5 (`equipment.dhcpLeaseTime`).
+
+### 6.1.1. Monetização WiFi — Hotspot/Vouchers e Filtro de Conteúdo DNS
+- **Hotspot/Vouchers:** o script gerado por `js/wifi_monetization.js` cria/atualiza `/ip hotspot user profile` (`rate-limit`, `shared-users`) e `/ip hotspot user` (`password`, `profile`, `limit-uptime` em formato `XdHH:MM:SS`, `limit-bytes-total` em bytes, `comment="RBM_VOUCHER <lote> <codigo>"`). Opcionalmente cria `/ip hotspot profile` e `/ip hotspot` básico na Bridge principal. Pode ser baixado `.rsc` ou executado via API/CLI.
+- **Filtro de Conteúdo:** usa `/ip dns set allow-remote-requests=yes` e entradas `/ip dns static add name="<dominio>" address=0.0.0.0 comment="RBM_CF"`, removendo antes `[find comment~"RBM_CF"]` com `:do { ... } on-error={}`. O script `.rsc` equivalente é salvo em `data/scripts/filtro_conteudo_<alias>.rsc`.
 
 ### 6.1. Provisionamento Offline — Script `.rsc` Importável e Instruções
 - O script offline é gerado pelo mesmo compilador declarativo do cadastro ([js/routeros_generator.js](file:///d:/Projetos/1%20-%20Scripts/RBM/js/routeros_generator.js)) e replicado em um arquivo `.rsc` importável com `/import file-name=provisionamento_<alias>.rsc`.

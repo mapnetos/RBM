@@ -1,6 +1,6 @@
 # 🤖 Guia Mestre de Engenharia para Agentes de IA — NetAdmin RB Pro
 
-> **Versão de Referência do Projeto:** `v5.0.0`  
+> **Versão de Referência do Projeto:** `v5.1.0`  
 > **Público-Alvo:** Modelos e Agentes Autônomos de Inteligência Artificial que forem atuar no desenvolvimento, depuração, manutenção ou evolução do NetAdmin RB Pro.  
 > **Objetivo Deste Documento:** Fornecer contexto completo, histórico técnico, diretrizes arquiteturais, regras operacionais invioláveis e o estado exato do projeto para que qualquer IA possa assumir tarefas sem introduzir regressões ou desvios de padrão.
 
@@ -53,7 +53,7 @@ Ao trabalhar na evolução da interface visual (UX/UI):
 
 ## 4. Histórico Completo de Engenharia (Fases 1 a 9 Já Entregues)
 
-Abaixo está o resumo técnico de todas as fases já consolidadas na versão atual (`v5.0.0`):
+Abaixo está o resumo técnico de todas as fases já consolidadas na versão atual (`v5.1.0`):
 
 ### Fase 1 — Fundação e Regra Inviolável do Cofre de Senhas
 - Criado o padrão corporativo de **8 Etapas Oficiais RouterOS**:
@@ -143,6 +143,11 @@ Abaixo está o resumo técnico de todas as fases já consolidadas na versão atu
 - `showDetailsModal` virou **Device Overview** com submenu lateral e seções (General information, Interfaces/IP, Internet Link, VPN Corporativa, Firewall & Serviços, Backups/Offline, Histórico), cards de resumo e telemetria persistida (`equipment.lastDiagnostic`: CPU, memória, storage, uptime extraídos de `/system/resource`).
 - Inventário com busca/filtro (`ALL/NEW/PROD/VPN`) e dashboard com painel **Pendências & Alertas da Frota** (equipamento novo, OpenVPN sem certificado, WireGuard incompleto, sem pacote offline).
 - Funcionalidades cloud-native do MKController (NATCloud, UniFi/Starlink, Voucher, ISP billing, SSO) permanecem fora do escopo local e anotadas para roadmap; migração PostgreSQL planejada para próximo ciclo.
+
+### Fase 14 — Menus Organizados, Monetização WiFi e Filtro de Conteúdo (`v5.1.0`, branch `feature/wifi-monetization-content-filter`)
+- Menu lateral agrupado: Dispositivos (MikroTik, Automação RouterOS, Auditoria), Serviços (Monetização WiFi, Filtro de Conteúdo), Sistema (Logs, Banco Local & Cofre).
+- Monetização WiFi: `js/wifi_monetization.js`, estado `wifiPlans`/`voucherBatches`, planos (duração/rate/dados/simultâneos/preço), lotes de vouchers, vendas/receita, impressão de cartões e script RouterOS de Hotspot (`/ip hotspot user profile` + `/ip hotspot user` com `limit-uptime`/`limit-bytes-total`, setup básico opcional).
+- Filtro de Conteúdo: `backend/content_filter.js` sincroniza StevenBlack Unified, AdAway, AdGuard DNS Filter e OISD Small para `data/content_filter/`; aplica/remove `/ip dns static` `RBM_CF` na RB via API; exporta `data/scripts/filtro_conteudo_<alias>.rsc`; `equipment.contentFilter` controla por RB (fontes, limite 250–5000 domínios, status).
 
 ---
 

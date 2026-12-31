@@ -1,5 +1,5 @@
 /**
- * @fileoverview Servidor Local e Bridge de Automação MikroTik RouterOS (NetAdmin RB Pro v5.0.0 - 100% Produção Real).
+ * @fileoverview Servidor Local e Bridge de Automação MikroTik RouterOS (NetAdmin RB Pro v5.1.0 - 100% Produção Real).
  * Opera contra equipamentos MikroTik RouterBoard reais via API Binária (8728/8729) e REST (v7) e também
  * gera pacotes de provisionamento offline (.rsc + instruções) em data/scripts/ sem simulações ou dados fictícios.
  */
@@ -28,7 +28,8 @@ function loadBackendModules() {
         'routeros_provisioner',
         'routeros_automation_engine',
         'routeros_vpn_helper',
-        'vpn_cert_store'
+        'vpn_cert_store',
+        'content_filter'
     ]) {
         const modPath = require.resolve(`./backend/${modName}`);
         delete require.cache[modPath];
@@ -122,6 +123,75 @@ const server = http.createServer(async (req, res) => {
             return sendJson(res, 200, { ok: true, ...result });
         } catch (err) {
             return sendJson(res, 400, { ok: false, error: err.message });
+        }
+    }
+
+    if (pathname === '/api/content-filter/sources' && req.method === 'GET') {
+        try {
+            const cf = require('./backend/content_filter');
+            return sendJson(res, 200, { ok: true, sources: cf.getSourcesStatus(ROOT_DIR), maxDomainsCap: cf.MAX_DOMAINS_CAP });
+        } catch (err) {
+            return sendJson(res, 500, { ok: false, error: err.message });
+        }
+    }
+
+    if (pathname === '/api/content-filter/sync' && req.method === 'POST') {
+        try {
+            const cf = require('./backend/content_filter');
+            const raw = await readBody(req);
+            const payload = raw ? JSON.parse(raw) : {};
+            const result = await cf.syncSources(ROOT_DIR, Array.isArray(payload.sourceIds) ? payload.sourceIds : null);
+            const failed = result.results.filter(r => !r.ok);
+            return sendJson(res, 200, {
+                ok: failed.length < result.results.length,
+                results: result.results,
+                sources: result.sources,
+                error: failed.length === result.results.length ? `Falha ao sincronizar todas as listas: ${failed.map(f => f.error).join('; ')}` : null
+            });
+        } catch (err) {
+            return sendJson(res, 500, { ok: false, error: err.message });
+        }
+    }
+
+    if (pathname === '/api/content-filter/export' && req.method === 'POST') {
+        try {
+            const cf = require('./backend/content_filter');
+            const raw = await readBody(req);
+            const payload = JSON.parse(raw);
+            const enabled = payload.enabled !== false;
+            const combined = enabled ? cf.getCombinedDomains(ROOT_DIR, payload.sourceIds || [], payload.maxDomains || 500) : { domains: [], missingSources: [] };
+            const sourceIds = Array.isArray(payload.sourceIds) && payload.sourceIds.length > 0 ? payload.sourceIds : cf.SOURCES.map(s => s.id);
+            const sourcesUsed = enabled ? sourceIds.filter(id => !combined.missingSources.includes(id)) : [];
+            const scriptContent = cf.generateFilterScript({
+                alias: (payload.equipment && payload.equipment.companyAlias) || payload.alias || 'RB',
+                domains: combined.domains,
+                enabled,
+                sourcesUsed
+            });
+            const saved = storage.saveContentFilterScript((payload.equipment && payload.equipment.companyAlias) || payload.alias || 'rb', scriptContent);
+            return sendJson(res, 200, {
+                ok: true,
+                enabled,
+                domainCount: combined.domains.length,
+                missingSources: combined.missingSources || [],
+                scriptFileName: saved.fileName,
+                savedPath: saved.fullPath,
+                scriptContent
+            });
+        } catch (err) {
+            return sendJson(res, 400, { ok: false, error: err.message });
+        }
+    }
+
+    if (pathname === '/api/content-filter/apply' && req.method === 'POST') {
+        try {
+            const cf = require('./backend/content_filter');
+            const raw = await readBody(req);
+            const payload = JSON.parse(raw);
+            const result = await cf.applyContentFilterOnRb({ ...payload, rootDir: ROOT_DIR });
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 200, { ok: false, error: err.message });
         }
     }
 
@@ -471,7 +541,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
     console.log(`================================================================================`);
-    console.log(` NetAdmin RB Pro v5.0.0 - Hardware Real + Offline + VPN Lansoft (OpenVPN/WireGuard)`);
+    console.log(` NetAdmin RB Pro v5.1.0 - Hardware Real + Offline + VPN Lansoft (OpenVPN/WireGuard)`);
     console.log(` Interface Web      : http://localhost:${PORT}`);
     console.log(` Banco SQLite ACID  : ${storage.sqliteDb ? storage.sqliteDbPath : 'JSON Transacional'}`);
     console.log(` Cofre de Senhas TXT: ${storage.credentialsTxtPath}`);

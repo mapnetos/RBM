@@ -1,4 +1,4 @@
-# NetAdmin RB Pro (v5.0.0) — Console de Gerenciamento MikroTik RouterOS (OpenVPN/WireGuard + Provisionamento Offline)
+# NetAdmin RB Pro (v5.1.0) — Console de Gerenciamento MikroTik RouterOS (VPN, Provisionamento Offline, Monetização WiFi e Filtro de Conteúdo)
 
 Plataforma local, modular e 100% funcional em produção para **Engenharia de Redes, Provisionamento Padronizado, Gerenciamento Declarativo de Estado, Aplicação Incremental/Seletiva e Automação de Infraestrutura MikroTik RouterOS (v6 & v7)**. Desenvolvida em Node.js puro e JavaScript modular (zero dependências externas / sem `node_modules` e sem arquivos `.bat`), operando exclusivamente contra **equipamentos MikroTik RouterBoard físicos reais** via **API Binária Nativa (TCP 8728 / TLS 8729)**, **REST API (v7)** e protocolos de **Camada 2 MNDP (UDP 5678) + MAC-Telnet EC-SRP5 (UDP 20561)** para equipamentos resetados sem endereço IP (`0.0.0.0`).
 
@@ -144,6 +144,30 @@ O projeto nasceu a partir das especificações corporativas contidas na pasta de
 - **Gestão de frota eficiente:** busca por empresa/alias/IP/MAC e filtro por status (`Novos`, `Em produção`, `Com VPN`) no inventário; painel **Pendências & Alertas da Frota** no dashboard sinalizando equipamentos novos, VPN OpenVPN sem certificado, WireGuard incompleto e ausência de pacote offline/backup.
 - **Itens do MKController não aplicáveis agora (registrados para roadmap futuro):** NATCloud/WebFig proxy via nuvem, UniFi/Starlink, Voucher WiFi/ISP billing, SSO multi-tenant e backups binários automáticos na nuvem. A persistência local SQLite/JSON permanece; a migração para PostgreSQL ou banco mais eficiente fica planejada para o próximo ciclo.
 
+### Fase 14 — Menus Organizados, Monetização WiFi (Hotspot/Vouchers) e Filtro de Conteúdo Open Source (`v5.1.0`) — Branch `feature/wifi-monetization-content-filter`
+- **Menu reorganizado no modelo MKController (agrupado por domínio):**
+  - **Dispositivos → MikroTik / Automação RouterOS / Auditoria:** tudo relacionado a RouterBoards, provisionamento, VPN, offline, comandos e auditoria fica agrupado em “Dispositivos”.
+  - **Serviços → Monetização WiFi / Filtro de Conteúdo:** novos módulos de receita e proteção DNS.
+  - **Sistema → Logs & Execuções / Banco Local & Cofre TXT:** operação e persistência.
+  - No mobile os grupos continuam em barra horizontal rolável; no desktop aparecem com títulos de seção (Dispositivos, Serviços, Sistema).
+- **Monetização WiFi (Hotspot / Vouchers):**
+  - Cadastro de **Planos WiFi** com duração (minutos), `rate-limit` (RX/TX), limite de dados (MB, 0 = ilimitado), usuários simultâneos, preço e descrição.
+  - Geração de **lotes de vouchers** (até 500 por lote) com código único, senha aleatória, prefixo opcional, snapshot do plano e vínculo com a RouterBoard alvo.
+  - **Controle de vendas e receita:** marcar/desmarcar voucher como vendido, receita registrada por lote e total no painel.
+  - **Impressão de cartões de voucher** pronta para papel (código, senha, plano, duração, velocidade, dados, preço).
+  - **Aplicação no RouterOS:** gera script `.rsc` com `/ip hotspot user profile` (rate-limit/shared-users) e `/ip hotspot user` (password, profile, `limit-uptime`, `limit-bytes-total`), com opção de configuração básica de Hotspot na Bridge principal; pode ser baixado ou aplicado online via API (reutilizando o executor CLI da RB).
+  - **Observação:** cobrança automática por PIX/cartão fica fora desta entrega local; o controle de vendas é registrado no painel (pagamento externo/balcão/WhatsApp).
+- **Filtro de Conteúdo (DNS Firewall com listas open-source):**
+  - Fontes open-source sincronizadas e cacheadas localmente em `data/content_filter/` (ignorado no Git):
+    - **StevenBlack Unified** (Ads + Malware + Tracking — MIT) — `StevenBlack/hosts`
+    - **AdAway Official Hosts** (CC BY-NC-SA conforme projeto) — `adaway.org/hosts.txt`
+    - **AdGuard DNS Filter** (CC BY-NC-SA 4.0) — `AdguardTeam/AdGuardSDNSFilter`
+    - **OISD Small** (licença gratuita pessoal/não comercial conforme OISD) — `small.oisd.nl/domainswild`
+  - Backend [backend/content_filter.js](file:///d:/Projetos/1%20-%20Scripts/RBM/backend/content_filter.js): `GET /api/content-filter/sources`, `POST /api/content-filter/sync`, `POST /api/content-filter/export`, `POST /api/content-filter/apply`.
+  - **Por RouterBoard:** checkbox “Usar filtro nesta RB” salva `equipment.contentFilter`; botões **Aplicar Online** (remove entradas antigas `RBM_CF`, garante `allow-remote-requests=yes` e cria `/ip dns static name=<dominio> address=0.0.0.0 comment=RBM_CF` até o limite escolhido: 250/500/1000/2000/5000 domínios), **Remover** e **Baixar .RSC** (script também salvo em `data/scripts/filtro_conteudo_<alias>.rsc`).
+  - O script `.rsc` gerado remove filtros antigos com `:do { /ip dns static remove [find comment~"RBM_CF"] } on-error={}` e adiciona os domínios selecionados; clientes devem usar a RB como DNS (via DHCP).
+- **Persistência local:** `wifiPlans` e `voucherBatches` adicionados ao estado ACID (SQLite/JSON); `equipment.contentFilter` preservado no cadastro.
+
 ---
 
 ## 2. Estrutura Completa de Arquivos do Projeto
@@ -162,11 +186,13 @@ d:\Projetos\1 - Scripts\RBM\
 │   ├── routeros_mactelnet_mndp.js    # Módulo Backend 7: MNDP (UDP 5678) + MAC-Telnet EC-SRP5 (UDP 20561) p/ RB 0.0.0.0
 │   ├── routeros_automation_engine.js # Módulo Backend 8: Motor de Rotinas, Inputs, Posição Firewall e Garantia na RB
 │   ├── routeros_vpn_helper.js        # Módulo Backend 9: Provisionamento VPN Corporativa (OpenVPN c/ certificado e WireGuard)
-│   └── vpn_cert_store.js             # Módulo Backend 10: Armazenamento local de certificados por empresa/equipamento
+│   ├── vpn_cert_store.js             # Módulo Backend 10: Armazenamento local de certificados por empresa/equipamento
+│   └── content_filter.js             # Módulo Backend 11: Sincronização de blocklists open-source, script .rsc e DNS Firewall na RB
 ├── assets/vendor/                    # Assets locais versionados (Tailwind, FontAwesome) para operação offline
 ├── js/                               # Módulos Frontend (Arquitetura Limpa no Browser)
-│   ├── database.js                   # Módulo Frontend 1: Estado ACID, Cofre Pré-RB, Catálogo de Automação e Logs
+│   ├── database.js                   # Módulo Frontend 1: Estado ACID, Cofre Pré-RB, Catálogo de Automação, Planos/Lotes WiFi e Logs
 │   ├── routeros_generator.js         # Módulo Frontend 2: Compilador Determinístico RouterOS CLI (8 Etapas)
+│   ├── wifi_monetization.js          # Módulo Frontend 2.1: Planos/Vouchers WiFi, script Hotspot RouterOS e cartões imprimíveis
 │   ├── connection_engine.js          # Módulo Frontend 3: Ponte de Conectividade API/MAC, Provisionamento e Rotinas
 │   ├── audit_engine.js               # Módulo Frontend 4: Motor Compare & Sync (Base Local vs. RB Real)
 │   └── ui_components.js              # Módulo Frontend 5: Controlador de Interface, Modais de Risco e Automation Studio
@@ -175,6 +201,7 @@ d:\Projetos\1 - Scripts\RBM\
 │   ├── rbm_db.json                   # Snapshot JSON transacional completo (equipamentos, comandos, rotinas, logs)
 │   ├── senhas_provisionadas.txt      # Cofre físico de senhas (admin e Lansoft) gravado ANTES do envio à RB
 │   ├── certificados/                 # Certificados VPN OpenVPN por empresa/equipamento (ignorado no Git)
+│   ├── content_filter/               # Cache local das blocklists open-source sincronizadas (ignorado no Git)
 │   └── scripts/                      # Cópias físicas dos scripts .rsc gerados por equipamento
 ├── README.md                         # Documentação geral, histórico completo de evolução e guia de uso
 ├── GUIA_AGENTES_IA.md                # Guia Mestre de Engenharia e Regras de Governança para Agentes de IA

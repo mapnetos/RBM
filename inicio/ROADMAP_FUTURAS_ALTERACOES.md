@@ -1,7 +1,7 @@
 # 🗺️ Roadmap — Futuras Alterações do NetAdmin RB Pro
 
 > **Documento Oficial de Planejamento e Controle de Engenharia**  
-> **Versão Base Atual da Aplicação:** `v5.0.0`  
+> **Versão Base Atual da Aplicação:** `v5.1.0` (branch `feature/wifi-monetization-content-filter`)  
 > **Diretrizes de Governança:**  
 > - Nenhuma funcionalidade listada neste roadmap será implementada sem aprovação prévia dos campos de controle.  
 > - Para cada item, preencha as caixas de seleção `[x]` para formalizar a aprovação da abordagem técnica e definir o que entra no próximo ciclo de desenvolvimento.
