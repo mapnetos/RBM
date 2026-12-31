@@ -1,5 +1,5 @@
 /**
- * @fileoverview Servidor Local e Bridge de Automação MikroTik RouterOS (NetAdmin RB Pro v4.9.0 - 100% Produção Real).
+ * @fileoverview Servidor Local e Bridge de Automação MikroTik RouterOS (NetAdmin RB Pro v5.0.0 - 100% Produção Real).
  * Opera contra equipamentos MikroTik RouterBoard reais via API Binária (8728/8729) e REST (v7) e também
  * gera pacotes de provisionamento offline (.rsc + instruções) em data/scripts/ sem simulações ou dados fictícios.
  */
@@ -471,7 +471,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
     console.log(`================================================================================`);
-    console.log(` NetAdmin RB Pro v4.9.0 - Hardware Real + Offline + VPN Lansoft (OpenVPN/WireGuard)`);
+    console.log(` NetAdmin RB Pro v5.0.0 - Hardware Real + Offline + VPN Lansoft (OpenVPN/WireGuard)`);
     console.log(` Interface Web      : http://localhost:${PORT}`);
     console.log(` Banco SQLite ACID  : ${storage.sqliteDb ? storage.sqliteDbPath : 'JSON Transacional'}`);
     console.log(` Cofre de Senhas TXT: ${storage.credentialsTxtPath}`);

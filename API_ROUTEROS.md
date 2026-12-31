@@ -1,6 +1,6 @@
 # Especificação Técnica de Protocolos RouterOS (API 8728, MNDP 5678, MAC-Telnet EC-SRP5 20561 e CLI) — NetAdmin RB Pro (`API_ROUTEROS.md`)
 
-Este documento é a referência técnica de protocolos de rede e automação implementados no **NetAdmin RB Pro (v4.9.0)** para comunicação 100% real com equipamentos **MikroTik RouterBoard (RouterOS v6 e v7)**, incluindo VPN Corporativa Lansoft (OpenVPN com certificado e WireGuard), e para geração do pacote de **provisionamento offline** (`.rsc` + instruções).
+Este documento é a referência técnica de protocolos de rede e automação implementados no **NetAdmin RB Pro (v5.0.0)** para comunicação 100% real com equipamentos **MikroTik RouterBoard (RouterOS v6 e v7)**, incluindo VPN Corporativa Lansoft (OpenVPN com certificado e WireGuard), telemetria de recursos do equipamento e geração do pacote de **provisionamento offline** (`.rsc` + instruções).
 
 ---
 
@@ -116,7 +116,7 @@ Implementado em [backend/routeros_automation_engine.js](file:///d:/Projetos/1%20
 | `GET /api/vpn/certificates/file?folder=<ALIAS>&fileName=<arquivo>` | Faz download do certificado armazenado na pasta do equipamento (usado pelo modal de provisionamento offline/instruções). |
 | `POST /api/credentials-txt` | Grava fisicamente as senhas geradas (`admin` e `Lansoft`) em `data/senhas_provisionadas.txt` e na tabela `credentials_vault` **antes** do envio à RB. |
 | `POST /api/routeros/discover` | Varre simultaneamente a rede via **MNDP Camada 2 (`UDP 5678`)**, tabela ARP (`arp -a`) e portas TCP `8728`/`8291`/`80` (descobrindo inclusive RBs resetadas `0.0.0.0`). |
-| `POST /api/routeros/diagnose` | Testa portas TCP, realiza Bootstrap Camada 2 via MAC-Telnet se a RB estiver sem IP (`0.0.0.0`), autentica na API `8728` e extrai identidade, versão, modelo e serial. |
+| `POST /api/routeros/diagnose` | Testa portas TCP, realiza Bootstrap Camada 2 via MAC-Telnet se a RB estiver sem IP (`0.0.0.0`), autentica na API `8728` e extrai identidade, versão, modelo, serial, CPU, frequência, memória total/livre e storage total/livre (usados nos cards de telemetria do Device Overview). |
 | `POST /api/routeros/mac-bootstrap` | Executa explicitamente o Bootstrap Camada 2 via **MAC-Telnet EC-SRP5 (`UDP 20561`)** em uma RB resetada para atribuir IP e habilitar a API `8728`. |
 | `POST /api/routeros/connect` | Valida sessão de gerência na RB real (por IP ou via Bootstrap MAC) e opcionalmente abre o WinBox nativo. |
 | `POST /api/routeros/winbox` | Inicia `winbox64.exe` / `winbox.exe` diretamente via `child_process.execFile` passando IP ou MAC Address, usuário e senha. |

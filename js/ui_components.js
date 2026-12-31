@@ -179,6 +179,25 @@ class UIComponents {
             const modal = document.getElementById('details-modal');
             const content = document.getElementById('details-content');
 
+            // Persiste a última telemetria/diagnóstico para o dashboard do dispositivo (CPU, memória, storage, uptime).
+            try {
+                await this.db.saveEquipment({
+                    ...eq,
+                    lastDiagnostic: {
+                        at: new Date().toISOString(),
+                        ip: report.ip,
+                        reachable: report.reachable,
+                        apiAuthSuccess: report.apiAuthSuccess,
+                        authMethod: report.authMethod,
+                        authError: report.authError || null,
+                        deviceInfo: report.deviceInfo || null,
+                        openPorts: report.openPorts || []
+                    }
+                });
+                this.renderInventoryTable();
+                this.updateDashboardStats();
+            } catch (_) { /* diagnóstico continua visível mesmo se a persistência falhar */ }
+
             const portBadges = (report.portDetails || []).map(p => `
                 <div class="p-2 rounded-lg border text-xs flex justify-between items-center ${p.open ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300' : 'bg-gray-900 border-gray-700 text-gray-500'}">
                     <span>Porta <strong>${p.port}</strong></span>
@@ -220,7 +239,10 @@ class UIComponents {
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${portBadges}</div>
                     </div>
                     ${devHtml}
-                    <div class="flex justify-end gap-2 pt-2">
+                    <div class="flex flex-wrap justify-end gap-2 pt-2">
+                        <button onclick="appUI.showDetailsModal(${eq.id})" class="bg-gray-700/60 hover:bg-gray-600/60 text-gray-200 px-3 py-1.5 rounded-lg text-xs border border-gray-600 cursor-pointer">
+                            <i class="fa-solid fa-arrow-left mr-1"></i> Voltar à Visão Geral
+                        </button>
                         <button onclick="appUI.launchWinbox('${eq.id}', false)" class="bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 px-3 py-1.5 rounded-lg text-xs border border-purple-500/40 cursor-pointer">
                             <i class="fa-solid fa-window-restore mr-1"></i> Abrir WinBox (IP)
                         </button>
@@ -280,6 +302,44 @@ class UIComponents {
             }
         }
 
+        // Pendências e alertas da frota (observações operacionais)
+        const alerts = [];
+        equipments.forEach(eq => {
+            const vpnCfg = (eq.vpnConfig && typeof eq.vpnConfig === 'object') ? eq.vpnConfig : {};
+            const vpnType = String(vpnCfg.type || 'openvpn').toLowerCase() === 'wireguard' ? 'wireguard' : 'openvpn';
+            if (eq.isNew) {
+                alerts.push({ eqId: eq.id, alias: eq.companyAlias, type: 'warning', icon: 'fa-box-open', text: 'Equipamento novo ainda não provisionado / implantado.' });
+            }
+            if (eq.vpnLansoft && vpnType === 'openvpn' && !vpnCfg.certificateFileName) {
+                alerts.push({ eqId: eq.id, alias: eq.companyAlias, type: 'error', icon: 'fa-certificate', text: 'VPN OpenVPN ativa sem arquivo de certificado anexado.' });
+            }
+            if (eq.vpnLansoft && vpnType === 'wireguard' && (!vpnCfg.wgPrivateKey || !vpnCfg.wgPeerPublicKey || !vpnCfg.wgAddress)) {
+                alerts.push({ eqId: eq.id, alias: eq.companyAlias, type: 'error', icon: 'fa-shield-halved', text: 'VPN WireGuard incompleta (chave privada, IP ou chave pública do peer).' });
+            }
+            if (!eq.offlineProvisioning) {
+                alerts.push({ eqId: eq.id, alias: eq.companyAlias, type: 'info', icon: 'fa-file-code', text: 'Sem pacote offline (.rsc + instruções) exportado como backup.' });
+            }
+        });
+        const alertCount = document.getElementById('dashboard-alert-count');
+        if (alertCount) alertCount.innerText = `${alerts.length} pendência(s) na frota`;
+        const alertsList = document.getElementById('dashboard-alerts-list');
+        if (alertsList) {
+            if (alerts.length === 0) {
+                alertsList.innerHTML = '<div class="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 rounded-lg p-3 md:col-span-2"><i class="fa-solid fa-circle-check mr-1"></i> Frota sem pendências: dispositivos provisionados, VPNs completas e backups offline exportados.</div>';
+            } else {
+                const esc = (v) => this._escapeHtml(v);
+                alertsList.innerHTML = alerts.slice(0, 8).map(a => {
+                    const cls = a.type === 'error' ? 'bg-red-950/40 border-red-500/40 text-red-200'
+                        : a.type === 'warning' ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                        : 'bg-blue-950/60 border-blue-500/40 text-blue-200';
+                    return `<div class="flex items-center justify-between gap-3 border rounded-lg px-3 py-2 text-[11px] ${cls}">
+                        <span class="flex items-start gap-2 min-w-0"><i class="fa-solid ${a.icon} mt-0.5 shrink-0"></i><span class="break-words"><strong class="font-mono">${esc(a.alias)}</strong> — ${esc(a.text)}</span></span>
+                        <button onclick="appUI.showDetailsModal(${a.eqId})" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-600 px-2 py-1 rounded text-[10px] font-semibold shrink-0 cursor-pointer">Ver</button>
+                    </div>`;
+                }).join('');
+            }
+        }
+
         const quickList = document.getElementById('dashboard-quick-list');
         if (quickList) {
             if (equipments.length === 0) {
@@ -291,7 +351,7 @@ class UIComponents {
                         : '<span class="px-2.5 py-0.5 text-[11px] rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">Em Produção</span>';
                     const esc = (v) => this._escapeHtml(v);
                     return `
-                        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-gray-900/60 p-3 sm:p-3.5 rounded-xl border border-gray-700/80 gap-3">
+                        <div class="mk-card flex flex-col sm:flex-row items-start sm:items-center justify-between bg-gray-900/60 p-3 sm:p-3.5 rounded-xl border border-gray-700/80 gap-3">
                             <div class="min-w-0 w-full sm:w-auto">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-bold text-white text-sm">${esc(eq.companyAlias)}</span>
@@ -328,11 +388,25 @@ class UIComponents {
         const emptyState = document.getElementById('empty-state');
         if (!tbody) return;
 
-        const equipments = this.db.getEquipments();
+        const allEquipments = this.db.getEquipments();
+        const searchQuery = (document.getElementById('inventory-search')?.value || '').trim().toLowerCase();
+        const statusFilter = document.getElementById('inventory-status-filter')?.value || 'ALL';
+        const equipments = allEquipments.filter(eq => {
+            if (statusFilter === 'NEW' && !eq.isNew) return false;
+            if (statusFilter === 'PROD' && eq.isNew) return false;
+            if (statusFilter === 'VPN' && !eq.vpnLansoft) return false;
+            if (!searchQuery) return true;
+            const haystack = [eq.companyAlias, eq.companyName, eq.ip, eq.mac, eq.model, eq.routerOsVersion].filter(Boolean).join(' ').toLowerCase();
+            return haystack.includes(searchQuery);
+        });
         tbody.innerHTML = '';
 
         if (equipments.length === 0) {
-            if (emptyState) emptyState.classList.remove('hidden');
+            if (emptyState) {
+                const p = emptyState.querySelector('p');
+                if (p) p.innerText = allEquipments.length === 0 ? 'Nenhum equipamento cadastrado até o momento.' : 'Nenhum equipamento encontrado para os filtros informados.';
+                emptyState.classList.remove('hidden');
+            }
             return;
         }
         if (emptyState) emptyState.classList.add('hidden');
@@ -1724,153 +1798,398 @@ class UIComponents {
         }
     }
 
+    scrollDetailsTo(sectionId) {
+        const scroll = document.getElementById('details-scroll');
+        const target = document.getElementById(sectionId);
+        if (!scroll || !target) return;
+        scroll.scrollTo({ top: Math.max(0, target.offsetTop - 8), behavior: 'smooth' });
+        document.querySelectorAll('#details-content .details-menu-btn').forEach(btn => {
+            btn.classList.toggle('details-menu-active', btn.getAttribute('data-target') === sectionId);
+        });
+    }
+
     showDetailsModal(id) {
         const eq = this.db.getEquipmentById(id);
         if (!eq) return;
 
+        const esc = (v) => this._escapeHtml(v);
         const content = document.getElementById('details-content');
         const netIfaces = Array.isArray(eq.networkInterfaces)
             ? eq.networkInterfaces
             : window.DatabaseManager.normalizeNetworkInterfaces(eq);
+        const vpnCfg = (eq.vpnConfig && typeof eq.vpnConfig === 'object') ? eq.vpnConfig : {};
+        const vpnType = String(vpnCfg.type || 'openvpn').toLowerCase() === 'wireguard' ? 'wireguard' : 'openvpn';
+        const vpnPort = vpnCfg.port || (vpnType === 'wireguard' ? '51820' : '1195');
+        const vpnServer = vpnCfg.connectTo || '187.49.176.134';
+        const vpnCertMissing = Boolean(eq.vpnLansoft && vpnType === 'openvpn' && !vpnCfg.certificateFileName);
+        const vpnWgMissing = Boolean(eq.vpnLansoft && vpnType === 'wireguard' && (!vpnCfg.wgPrivateKey || !vpnCfg.wgPeerPublicKey || !vpnCfg.wgAddress));
+
+        const bridges = netIfaces.filter(i => i.type === 'bridge');
+        const vlans = netIfaces.filter(i => i.type === 'vlan');
+        const dhcpCount = netIfaces.filter(i => i.dhcpPool && i.dhcpPool !== '-' && i.ip).length;
+        const links = Array.isArray(eq.links) ? eq.links : [];
+        const mainLink = links.find(l => l.isMain) || links[0];
+        const fwRules = Array.isArray(eq.firewallRules) ? eq.firewallRules : [];
+        const offline = eq.offlineProvisioning || null;
+        const logs = (this.db.state.logs || []).filter(l => Number(l.equipmentId) === Number(eq.id)).slice(0, 8);
+        const diag = eq.lastDiagnostic || null;
+        const devInfo = diag && diag.deviceInfo ? diag.deviceInfo : null;
+        const cpuPct = devInfo && devInfo.cpuLoadPercent !== undefined ? Math.max(0, Math.min(100, Number(devInfo.cpuLoadPercent) || 0)) : null;
+        const memPct = devInfo && Number(devInfo.totalMemory) > 0 ? Math.round(((Number(devInfo.totalMemory) - Number(devInfo.freeMemory || 0)) / Number(devInfo.totalMemory)) * 100) : null;
+        const hddPct = devInfo && Number(devInfo.totalHdd) > 0 ? Math.round(((Number(devInfo.totalHdd) - Number(devInfo.freeHdd || 0)) / Number(devInfo.totalHdd)) * 100) : null;
+        const fmtBytes = (bytes) => {
+            const n = Number(bytes) || 0;
+            if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+            if (n >= 1024 * 1024) return `${Math.round(n / (1024 * 1024))} MB`;
+            return `${Math.round(n / 1024)} KB`;
+        };
+        const metricBar = (pct) => `<div class="h-1.5 w-full rounded-full bg-gray-700 overflow-hidden mt-2"><div class="h-full rounded-full bg-blue-500" style="width:${Math.max(0, Math.min(100, pct || 0))}%"></div></div>`;
 
         const ifacesHtml = netIfaces.map(iface => {
-            if (iface.type === 'bridge') {
-                return `
-                    <div class="bg-gray-800/80 p-2.5 rounded-lg border border-blue-500/30 text-xs flex flex-wrap justify-between items-center gap-2">
-                        <div>
-                            <span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold text-[10px] mr-1.5">BRIDGE</span>
-                            <strong class="text-white font-mono">${iface.name}</strong>
-                        </div>
-                        <div class="text-gray-300 font-mono text-[11px]">
-                            IP: <span class="text-blue-300">${iface.ip || '-'}</span> |
-                            Pool: <span class="text-amber-300">${iface.dhcpPool || '-'}</span> |
-                            Portas: <span class="text-emerald-300">${iface.ports || '-'}</span>
-                        </div>
-                    </div>
-                `;
-            }
+            const isBridge = iface.type === 'bridge';
             return `
-                <div class="bg-gray-800/80 p-2.5 rounded-lg border border-cyan-500/30 text-xs flex flex-wrap justify-between items-center gap-2">
-                    <div>
-                        <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px] mr-1.5">VLAN ID ${iface.vlanId}</span>
-                        <strong class="text-white font-mono">${iface.name}</strong>
+                <div class="bg-gray-800/80 p-3 rounded-xl border ${isBridge ? 'border-blue-500/30' : 'border-cyan-500/30'} text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="px-2 py-0.5 rounded ${isBridge ? 'bg-blue-500/20 text-blue-300' : 'bg-cyan-500/20 text-cyan-300'} font-bold text-[10px] shrink-0">${isBridge ? 'BRIDGE' : `VLAN ${esc(iface.vlanId)}`}</span>
+                        <strong class="text-white font-mono break-all">${esc(iface.name)}</strong>
                     </div>
-                    <div class="text-gray-300 font-mono text-[11px]">
-                        IP: <span class="text-cyan-300">${iface.ip || '-'}</span> |
-                        Pool: <span class="text-amber-300">${iface.dhcpPool || '-'}</span> |
-                        Sai por: <span class="text-purple-300">${iface.parentInterface || 'Bridge_LAN'}</span>
+                    <div class="text-gray-300 font-mono text-[11px] flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span>IP: <span class="${isBridge ? 'text-blue-300' : 'text-cyan-300'}">${esc(iface.ip || '-')}</span></span>
+                        <span>Pool: <span class="text-amber-300">${esc(iface.dhcpPool || '-')}</span></span>
+                        ${isBridge ? `<span>Portas: <span class="text-emerald-300">${esc(iface.ports || '-')}</span></span>` : `<span>Saída: <span class="text-purple-300">${esc(iface.parentInterface || 'Bridge_LAN')}</span></span>`}
                     </div>
-                </div>
-            `;
+                </div>`;
         }).join('');
 
-        const linksHtml = (eq.links || []).map(l => `
-            <div class="bg-gray-800/90 p-3 rounded-lg border border-gray-700 text-xs space-y-1">
-                <div class="flex justify-between font-bold text-white">
-                    <span>${l.name} — ${l.provider || 'Provedor'} (${l.bandwidth || 'N/I'})</span>
-                    ${l.isMain ? '<span class="text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">Link Principal (Dist 1)</span>' : '<span class="text-gray-400">Backup (Dist 2)</span>'}
+        const linksHtml = links.map(l => `
+            <div class="bg-gray-800/90 p-3 rounded-xl border border-gray-700 text-xs space-y-1">
+                <div class="flex flex-wrap justify-between gap-2 font-bold text-white">
+                    <span>${esc(l.name)} — ${esc(l.provider || 'Provedor')} (${esc(l.bandwidth || 'N/I')})</span>
+                    ${l.isMain ? '<span class="text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">Link Principal (Dist 1)</span>' : '<span class="text-gray-400">Backup (Dist 2)</span>'}
                 </div>
-                <div class="text-gray-300">Porta Física: <code class="text-blue-300">${l.port}</code> | Modo: <strong class="uppercase">${l.mode}</strong></div>
-                ${l.fixedIp ? `<div class="text-gray-400">IP Estático: ${l.fixedIp} (GW: ${l.gateway || 'Auto'})</div>` : ''}
-                ${l.mode === 'pppoe' ? `<div class="text-gray-400">Credencial PPPoE: <code class="text-emerald-300">${l.pppoeUser || 'N/I'}</code></div>` : ''}
+                <div class="text-gray-300">Porta Física: <code class="text-blue-300">${esc(l.port)}</code> | Modo: <strong class="uppercase">${esc(l.mode)}</strong></div>
+                ${l.fixedIp ? `<div class="text-gray-400">IP Estático: ${esc(l.fixedIp)} (GW: ${esc(l.gateway || 'Auto')})</div>` : ''}
+                ${l.mode === 'pppoe' ? `<div class="text-gray-400">Credencial PPPoE: <code class="text-emerald-300">${esc(l.pppoeUser || 'N/I')}</code></div>` : ''}
             </div>
-        `).join('');
+        `).join('') || '<div class="text-xs text-gray-500">Nenhum link WAN cadastrado.</div>';
+
+        const fwHtml = fwRules.map(fw => `
+            <div class="bg-gray-800/80 p-2 rounded-lg border border-amber-500/30 text-[11px] font-mono flex flex-wrap justify-between gap-2">
+                <span class="break-all"><strong class="text-amber-300 uppercase">[${esc(fw.table)}/${esc(fw.chain)}]</strong> <span class="text-emerald-300">${esc(fw.action)}</span> ${fw.protocol ? `proto=${esc(fw.protocol)}` : ''} ${fw.dstPort ? `port=${esc(fw.dstPort)}` : ''} ${fw.sourceAddress || fw.srcAddress ? `src=${esc(fw.srcAddress)}` : ''} ${fw.dstAddress ? `dst=${esc(fw.dstAddress)}` : ''} ${fw.toAddresses ? `to=${esc(fw.toAddresses)}:${esc(fw.toPorts || '')}` : ''}</span>
+                <span class="text-purple-300 font-bold shrink-0">Pos: #${esc(fw.position || 'AUTO')}</span>
+            </div>
+        `).join('') || '<div class="text-xs text-gray-500">Nenhuma regra de firewall declarada.</div>';
+
+        const logsHtml = logs.map(log => {
+            const badgeClass = log.type === 'SUCCESS' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                : log.type === 'WARNING' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                : log.type === 'ERROR' ? 'bg-red-500/20 text-red-300 border-red-500/30'
+                : 'bg-blue-500/20 text-blue-300 border-blue-500/30';
+            return `<div class="py-2 border-b border-gray-800 last:border-0 text-[11px] flex flex-col sm:flex-row gap-1 sm:gap-2">
+                <span class="text-gray-500 shrink-0">${esc(log.timestamp)}</span>
+                <span class="px-1.5 py-0.5 rounded border ${badgeClass} font-bold h-fit w-fit shrink-0">${esc(log.type)}</span>
+                <span class="text-cyan-300 font-semibold shrink-0">${esc(log.step)}</span>
+                <span class="text-gray-300 break-all">${esc(log.message)}</span>
+            </div>`;
+        }).join('') || '<div class="text-xs text-gray-500 py-3">Nenhum registro de histórico para este equipamento.</div>';
 
         content.innerHTML = `
-            <div class="bg-gray-900/70 p-4 rounded-xl border border-gray-700 space-y-3">
-                <div class="flex justify-between items-start border-b border-gray-800 pb-3">
-                    <div>
-                        <h4 class="text-base font-bold text-white">${eq.companyName}</h4>
-                        <span class="text-xs font-mono text-blue-400">Identity / Alias: ${eq.companyAlias}</span>
+            <div class="grid grid-cols-1 lg:grid-cols-[190px_minmax(0,1fr)] gap-4 h-full">
+                <!-- Submenu lateral estilo MKController -->
+                <aside class="bg-gray-900/60 border border-gray-700 rounded-xl p-2 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible nav-scroll">
+                    <div class="hidden lg:flex items-center gap-2 px-2 py-1.5 mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 border-b border-gray-700">
+                        <i class="fa-solid fa-sliders text-blue-400"></i> Menu do Dispositivo
                     </div>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${eq.isNew ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
-                        ${eq.isNew ? 'Equipamento Novo (Do Zero)' : 'Em Produção'}
-                    </span>
-                </div>
+                    ${[
+                        ['det-geral', 'fa-circle-info', 'General information'],
+                        ['det-interfaces', 'fa-network-wired', 'Interfaces / IP'],
+                        ['det-wan', 'fa-globe', 'Internet Link'],
+                        ['det-vpn', 'fa-shield-halved', 'VPN Corporativa'],
+                        ['det-security', 'fa-fire-flame-curved', 'Firewall & Serviços'],
+                        ['det-backups', 'fa-cloud-arrow-down', 'Backups / Offline'],
+                        ['det-history', 'fa-clock-rotate-left', 'Histórico']
+                    ].map(([sid, icon, label], idx) => `
+                        <button data-target="${sid}" onclick="appUI.scrollDetailsTo('${sid}')" class="details-menu-btn ${idx === 0 ? 'details-menu-active' : ''} flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-[11px] font-semibold text-gray-300 hover:bg-blue-600/10 hover:text-blue-300 transition whitespace-nowrap shrink-0">
+                            <i class="fa-solid ${icon} w-3.5 text-center text-blue-400"></i><span>${label}</span>
+                        </button>
+                    `).join('')}
+                </aside>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div class="bg-gray-800/60 p-2.5 rounded-lg border border-gray-700/70">
-                        <span class="text-gray-400 block">Endereço IP Acesso:</span>
-                        <strong class="text-blue-400 font-mono text-sm">${eq.ip}</strong>
-                    </div>
-                    <div class="bg-gray-800/60 p-2.5 rounded-lg border border-gray-700/70">
-                        <span class="text-gray-400 block">Endereço MAC:</span>
-                        <strong class="text-gray-200 font-mono text-sm">${eq.mac}</strong>
-                    </div>
-                    <div class="bg-gray-800/60 p-2.5 rounded-lg border border-gray-700/70">
-                        <span class="text-gray-400 block">Credencial 'admin':</span>
-                        <strong class="text-amber-300 font-mono select-all">${eq.password || '(vazia / etiqueta)'}</strong>
-                    </div>
-                    <div class="bg-gray-800/60 p-2.5 rounded-lg border border-gray-700/70">
-                        <span class="text-gray-400 block">Credencial 'Lansoft':</span>
-                        <strong class="text-emerald-300 font-mono select-all">${eq.lansoftPassword || '(gerada no provisionamento)'}</strong>
-                    </div>
-                </div>
-
-                <div class="space-y-1.5">
-                    <span class="text-xs font-semibold text-gray-300 block">Interfaces Configuradas (Bridges &amp; VLANs):</span>
-                    <div class="space-y-1.5">${ifacesHtml || '<div class="text-xs text-gray-500">Nenhuma interface lógica configurada.</div>'}</div>
-                </div>
-
-                <div class="pt-2 border-t border-gray-800 space-y-2">
-                    <span class="text-xs font-semibold text-gray-300 block">Provedores e Links WAN Configurados:</span>
-                    ${linksHtml}
-                </div>
-
-                <div class="pt-2 border-t border-gray-800 space-y-1.5">
-                    <span class="text-xs font-semibold text-amber-300 block">Regras de Firewall &amp; Rotinas Vinculadas (${(eq.firewallRules || []).length} regra(s) | ${(eq.attachedRoutines || []).length} rotina(s)):</span>
-                    <div class="space-y-1 max-h-40 overflow-y-auto">
-                        ${(eq.firewallRules || []).map(fw => `
-                            <div class="bg-gray-800/80 p-2 rounded border border-amber-500/30 text-[11px] font-mono flex flex-wrap justify-between gap-2">
-                                <span><strong class="text-amber-300 uppercase">[${fw.table}/${fw.chain}]</strong> <span class="text-emerald-300">${fw.action}</span> ${fw.protocol ? `proto=${fw.protocol}` : ''} ${fw.dstPort ? `port=${fw.dstPort}` : ''} ${fw.srcAddress ? `src=${fw.srcAddress}` : ''} ${fw.dstAddress ? `dst=${fw.dstAddress}` : ''} ${fw.toAddresses ? `to=${fw.toAddresses}:${fw.toPorts || ''}` : ''}</span>
-                                <span class="text-purple-300 font-bold">Pos: #${fw.position || 'AUTO'} • "${fw.comment || ''}"</span>
+                <div id="details-scroll" class="relative overflow-y-auto pr-1 space-y-3 max-h-[70vh] lg:max-h-[74vh] min-w-0">
+                    <!-- Cabeçalho do dispositivo -->
+                    <section id="det-geral" class="mk-card p-4 space-y-4">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-11 h-11 rounded-xl bg-blue-600/15 text-blue-500 flex items-center justify-center shrink-0">
+                                    <i class="fa-solid fa-server text-lg"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h4 class="text-lg font-bold text-white truncate">${esc(eq.companyAlias)}</h4>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${eq.isNew ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">${eq.isNew ? 'Novo / do zero' : 'Em produção'}</span>
+                                        ${eq.vpnLansoft ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">VPN ${vpnType === 'wireguard' ? 'WireGuard' : 'OpenVPN'}</span>` : ''}
+                                    </div>
+                                    <p class="text-xs text-gray-400 mt-0.5 truncate">${esc(eq.companyName)} • MikroTik RouterOS ${esc(eq.routerOsVersion || 'N/D')}</p>
+                                </div>
                             </div>
-                        `).join('') || '<div class="text-xs text-gray-500">Nenhuma regra de firewall declarada.</div>'}
-                    </div>
-                </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button onclick="appUI.closeDetailsModal(); appUI.openDirectConsoleModal(${eq.id})" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-terminal"></i> Access Device
+                                </button>
+                                <button onclick="appUI.launchWinbox(${eq.id}, false)" class="bg-gray-700/60 hover:bg-gray-600/60 text-gray-200 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-600 flex items-center gap-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-window-restore"></i> WinBox
+                                </button>
+                                <button onclick="appUI.openOfflineProvisioningModal(${eq.id})" class="bg-gray-700/60 hover:bg-gray-600/60 text-gray-200 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-600 flex items-center gap-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-file-code"></i> Offline .RSC
+                                </button>
+                                <button onclick="appUI.closeDetailsModal(); appUI.initiateProvisioningFlow(${eq.id})" class="bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 px-3 py-2 rounded-lg text-xs font-bold border border-amber-500/40 flex items-center gap-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> ${eq.isNew ? 'Provisionar' : 'Reconfigurar'}
+                                </button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">IP de Acesso</span>
+                                <strong class="text-blue-400 font-mono text-sm">${esc(eq.ip)}</strong>
+                            </div>
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">MAC Address</span>
+                                <strong class="text-gray-200 font-mono text-xs select-all">${esc(eq.mac)}</strong>
+                            </div>
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">Modelo / RouterOS</span>
+                                <strong class="text-gray-200 text-xs">${esc(eq.model || 'RouterBoard')} • ${esc(eq.routerOsVersion || 'N/D')}</strong>
+                            </div>
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">Bridge Principal</span>
+                                <strong class="text-emerald-300 font-mono text-xs">${esc(eq.bridgeLanIp || '192.168.1.1/24')}</strong>
+                            </div>
+                        </div>
+                    </section>
 
-                <div class="pt-2 border-t border-gray-800 bg-gray-800/40 p-2.5 rounded-lg border border-gray-700/70 text-[11px] space-y-0.5">
-                    <span class="text-gray-400 block">VPN Corporativa Lansoft:</span>
-                    <strong class="${eq.vpnLansoft ? 'text-emerald-300' : 'text-gray-400'}">
-                        ${eq.vpnLansoft
-                            ? `${((eq.vpnConfig && eq.vpnConfig.type) === 'wireguard') ? 'WireGuard' : 'OpenVPN'} — ${(eq.vpnConfig && eq.vpnConfig.name) || 'vpn-lansoft'} → ${(eq.vpnConfig && eq.vpnConfig.connectTo) || '187.49.176.134'}:${(eq.vpnConfig && eq.vpnConfig.port) || (((eq.vpnConfig && eq.vpnConfig.type) === 'wireguard') ? '51820' : '1195')}${((eq.vpnConfig && eq.vpnConfig.type) !== 'wireguard' && eq.vpnConfig && eq.vpnConfig.certificateFileName) ? ` • Certificado: ${eq.vpnConfig.certificateFileName}` : ''}`
-                            : 'Desativada'}
-                    </strong>
-                </div>
+                    <!-- Cards de resumo estilo console MKController -->
+                    <section class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <button onclick="appUI.scrollDetailsTo('det-wan')" class="mk-stat-card text-left p-4 group cursor-pointer">
+                            <div class="flex justify-between items-start gap-2">
+                                <div>
+                                    <span class="text-[11px] font-semibold uppercase text-gray-400">Links WAN &amp; Failover</span>
+                                    <div class="text-2xl font-bold text-white mt-1">${links.length}</div>
+                                    <div class="text-[11px] text-gray-400 mt-0.5">${mainLink ? `${esc(mainLink.provider || 'Provedor')} • ${esc(mainLink.bandwidth || 'N/I')}` : 'Nenhum link cadastrado'}</div>
+                                </div>
+                                <span class="w-9 h-9 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition"><i class="fa-solid fa-globe"></i></span>
+                            </div>
+                        </button>
+                        <button onclick="appUI.scrollDetailsTo('det-vpn')" class="mk-stat-card text-left p-4 group cursor-pointer">
+                            <div class="flex justify-between items-start gap-2">
+                                <div class="min-w-0">
+                                    <span class="text-[11px] font-semibold uppercase text-gray-400">VPN Corporativa Lansoft</span>
+                                    <div class="text-lg font-bold ${eq.vpnLansoft ? 'text-emerald-600' : 'text-gray-400'} mt-1">${eq.vpnLansoft ? (vpnType === 'wireguard' ? 'WireGuard ativa' : 'OpenVPN ativa') : 'Desativada'}</div>
+                                    <div class="text-[11px] text-gray-400 mt-0.5 truncate">${eq.vpnLansoft ? `${esc(vpnServer)}:${esc(vpnPort)}` : 'Cliente → Empresa de TI'}</div>
+                                </div>
+                                <span class="w-9 h-9 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition"><i class="fa-solid fa-shield-halved"></i></span>
+                            </div>
+                        </button>
+                        <button onclick="appUI.scrollDetailsTo('det-interfaces')" class="mk-stat-card text-left p-4 group cursor-pointer">
+                            <div class="flex justify-between items-start gap-2">
+                                <div>
+                                    <span class="text-[11px] font-semibold uppercase text-gray-400">Interfaces &amp; DHCP</span>
+                                    <div class="text-2xl font-bold text-white mt-1">${netIfaces.length}</div>
+                                    <div class="text-[11px] text-gray-400 mt-0.5">${bridges.length} bridge(s) • ${vlans.length} VLAN(s) • ${dhcpCount} DHCP</div>
+                                </div>
+                                <span class="w-9 h-9 rounded-lg bg-cyan-500/15 text-cyan-600 flex items-center justify-center group-hover:bg-cyan-600 group-hover:text-white transition"><i class="fa-solid fa-network-wired"></i></span>
+                            </div>
+                        </button>
+                    </section>
 
-                <div class="pt-2 border-t border-gray-800 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-                    <div class="bg-gray-800/60 p-2 rounded border border-gray-700">
-                        <span class="text-gray-400 block">DNS &amp; Lease DHCP:</span>
-                        <strong class="text-blue-300 font-mono">${eq.dnsServers || '8.8.8.8,1.1.1.1'} (Lease: ${eq.dhcpLeaseTime || '08:00:00'})</strong>
-                    </div>
-                    <div class="bg-gray-800/60 p-2 rounded border border-gray-700">
-                        <span class="text-gray-400 block">Failover Netwatch:</span>
-                        <strong class="text-emerald-300 font-mono">${eq.netwatchConfig && eq.netwatchConfig.enabled === false ? 'Desativado' : `${(eq.netwatchConfig && eq.netwatchConfig.host) || '8.8.8.8'} (${(eq.netwatchConfig && eq.netwatchConfig.interval) || '00:00:10'})`}</strong>
-                    </div>
-                    <div class="bg-gray-800/60 p-2 rounded border border-gray-700">
-                        <span class="text-gray-400 block">Rotas Estáticas Extras:</span>
-                        <strong class="text-amber-300 font-mono">${(eq.staticRoutes || []).length} rota(s) cadastrada(s)</strong>
-                    </div>
-                </div>
+                    <!-- Telemetria do último diagnóstico (CPU, memória, storage, uptime) -->
+                    <section id="det-metrics" class="space-y-2">
+                        ${diag && devInfo ? `
+                            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                                <div class="mk-card p-3.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-semibold uppercase text-gray-400">CPU</span>
+                                        <i class="fa-solid fa-microchip text-blue-500"></i>
+                                    </div>
+                                    <div class="text-xl font-bold text-white mt-1">${cpuPct !== null ? `${cpuPct}%` : (esc(devInfo.cpuLoad) || 'N/D')}</div>
+                                    ${metricBar(cpuPct || 0)}
+                                    <div class="text-[10px] text-gray-400 mt-2 truncate">${esc(devInfo.cpuCount || '')} ${esc(devInfo.cpuFrequency || '')} ${esc(devInfo.architecture || '')}</div>
+                                </div>
+                                <div class="mk-card p-3.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-semibold uppercase text-gray-400">Memória</span>
+                                        <i class="fa-solid fa-memory text-cyan-500"></i>
+                                    </div>
+                                    <div class="text-xl font-bold text-white mt-1">${memPct !== null ? `${memPct}%` : 'N/D'}</div>
+                                    ${metricBar(memPct || 0)}
+                                    <div class="text-[10px] text-gray-400 mt-2 truncate">${devInfo.totalMemory ? `${fmtBytes(Number(devInfo.totalMemory) - Number(devInfo.freeMemory || 0))} de ${fmtBytes(devInfo.totalMemory)}` : 'Sem dados de memória'}</div>
+                                </div>
+                                <div class="mk-card p-3.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-semibold uppercase text-gray-400">Storage</span>
+                                        <i class="fa-solid fa-hard-drive text-amber-500"></i>
+                                    </div>
+                                    <div class="text-xl font-bold text-white mt-1">${hddPct !== null ? `${hddPct}%` : 'N/D'}</div>
+                                    ${metricBar(hddPct || 0)}
+                                    <div class="text-[10px] text-gray-400 mt-2 truncate">${devInfo.totalHdd ? `${fmtBytes(Number(devInfo.totalHdd) - Number(devInfo.freeHdd || 0))} de ${fmtBytes(devInfo.totalHdd)}` : 'Sem dados de storage'}</div>
+                                </div>
+                                <div class="mk-card p-3.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-semibold uppercase text-gray-400">Uptime</span>
+                                        <i class="fa-solid fa-clock text-emerald-500"></i>
+                                    </div>
+                                    <div class="text-base sm:text-lg font-bold text-white mt-1 break-words">${esc(devInfo.uptime || 'N/D')}</div>
+                                    <div class="text-[10px] text-emerald-600 mt-2 flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> Última leitura: ${diag.at ? new Date(diag.at).toLocaleString('pt-BR') : 'N/D'}</div>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-400 px-1">
+                                <span>Serial: <strong class="text-gray-200 font-mono">${esc(devInfo.serialNumber || 'N/D')}</strong> • Board: <strong class="text-gray-200">${esc(devInfo.boardName || 'N/D')}</strong> • RouterOS: <strong class="text-gray-200">${esc(devInfo.version || 'N/D')}</strong></span>
+                                <button onclick="appUI.runHardwareDiagnostic(${eq.id})" class="text-blue-500 hover:text-blue-400 font-semibold cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i>Atualizar telemetria</button>
+                            </div>
+                        ` : `
+                            <div class="mk-card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div class="text-xs text-gray-400 flex items-center gap-2"><i class="fa-solid fa-chart-line text-blue-500"></i> Sem telemetria recente (CPU, memória, storage e uptime). Execute um diagnóstico real na RB para preencher estes indicadores.</div>
+                                <button onclick="appUI.runHardwareDiagnostic(${eq.id})" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shrink-0"><i class="fa-solid fa-plug-circle-check mr-1"></i> Testar Hardware Real</button>
+                            </div>
+                        `}
+                    </section>
 
-                <div class="pt-3 border-t border-gray-800 flex flex-wrap justify-end gap-2">
-                    <button onclick="appUI.openOfflineProvisioningModal(${eq.id})" class="bg-sky-600/30 hover:bg-sky-600/50 text-sky-200 px-3 py-1.5 rounded-lg text-xs border border-sky-500/40 cursor-pointer">
-                        <i class="fa-solid fa-file-code mr-1"></i> Provisionar Offline (.RSC + Instruções)
-                    </button>
-                    <button onclick="appUI.runHardwareDiagnostic(${eq.id})" class="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 px-3 py-1.5 rounded-lg text-xs border border-emerald-500/40 cursor-pointer">
-                        <i class="fa-solid fa-plug-circle-check mr-1"></i> Testar Hardware Real
-                    </button>
-                    <button onclick="appUI.launchWinbox(${eq.id}, false)" class="bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 px-3 py-1.5 rounded-lg text-xs border border-purple-500/40 cursor-pointer">
-                        <i class="fa-solid fa-window-restore mr-1"></i> WinBox Direto (IP)
-                    </button>
-                    <button onclick="appUI.launchWinbox(${eq.id}, true)" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 px-3 py-1.5 rounded-lg text-xs border border-indigo-500/40 cursor-pointer">
-                        <i class="fa-solid fa-ethernet mr-1"></i> MAC-WinBox (${eq.mac})
-                    </button>
+                    <section id="det-interfaces" class="mk-card p-4 space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-network-wired text-blue-500"></i> Interfaces e Endereçamento IP</h5>
+                            <span class="text-[11px] text-gray-400">${netIfaces.length} interface(s) lógica(s)</span>
+                        </div>
+                        <div class="space-y-2">${ifacesHtml || '<div class="text-xs text-gray-500">Nenhuma interface lógica configurada.</div>'}</div>
+                    </section>
+
+                    <section id="det-wan" class="mk-card p-4 space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-globe text-blue-500"></i> Internet Link / Provedores WAN</h5>
+                            <span class="text-[11px] text-gray-400">DNS: ${esc(eq.dnsServers || '8.8.8.8,1.1.1.1')}</span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${linksHtml}</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">Lease DHCP</span>
+                                <strong class="text-blue-300 font-mono">${esc(eq.dhcpLeaseTime || '08:00:00')}</strong>
+                            </div>
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">Failover Netwatch</span>
+                                <strong class="text-emerald-300 font-mono">${eq.netwatchConfig && eq.netwatchConfig.enabled === false ? 'Desativado' : `${esc((eq.netwatchConfig && eq.netwatchConfig.host) || '8.8.8.8')} (${esc((eq.netwatchConfig && eq.netwatchConfig.interval) || '00:00:10')})`}</strong>
+                            </div>
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                <span class="text-gray-400 block">Rotas Estáticas Extras</span>
+                                <strong class="text-amber-300 font-mono">${(eq.staticRoutes || []).length} rota(s)</strong>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="det-vpn" class="mk-card p-4 space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-shield-halved text-emerald-500"></i> VPN Corporativa Lansoft <span class="text-[10px] font-normal text-gray-400">(túnel de saída do cliente para a empresa de TI)</span></h5>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${eq.vpnLansoft ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-gray-700/60 text-gray-400 border border-gray-600'}">${eq.vpnLansoft ? 'Ativa' : 'Inativa'}</span>
+                        </div>
+                        ${eq.vpnLansoft ? `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block text-[10px] uppercase">Tipo</span>
+                                    <strong class="text-emerald-300">${vpnType === 'wireguard' ? 'WireGuard (RouterOS v7)' : 'OpenVPN (com certificado)'}</strong>
+                                </div>
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block text-[10px] uppercase">Servidor / Endpoint</span>
+                                    <strong class="text-blue-300 font-mono">${esc(vpnServer)}:${esc(vpnPort)}</strong>
+                                </div>
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block text-[10px] uppercase">Interface</span>
+                                    <strong class="text-white font-mono">${esc(vpnCfg.name || (vpnType === 'wireguard' ? 'wg-lansoft' : 'vpn-lansoft'))}</strong>
+                                </div>
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block text-[10px] uppercase">${vpnType === 'wireguard' ? 'IP WireGuard' : 'Certificado'}</span>
+                                    <strong class="text-white font-mono">${esc(vpnType === 'wireguard' ? (vpnCfg.wgAddress || 'N/I') : (vpnCfg.certificateName || vpnCfg.certificateFileName || 'N/I'))}</strong>
+                                </div>
+                            </div>
+                            ${vpnType === 'openvpn' ? `<div class="text-[11px] text-gray-400 flex flex-wrap gap-x-4 gap-y-1">
+                                <span>Usuário: <strong class="text-gray-200 font-mono">${esc(vpnCfg.user || 'ary')}</strong></span>
+                                <span>Porta: <strong class="text-gray-200 font-mono">${esc(vpnPort)}</strong></span>
+                                <span>Modo: <strong class="text-gray-200 font-mono">${esc(vpnCfg.mode || 'ip')}</strong></span>
+                                <span>Auth/Cipher: <strong class="text-gray-200 font-mono">${esc(vpnCfg.auth || 'sha1')} / ${esc(vpnCfg.cipher || 'aes256')}</strong></span>
+                                <span>Arquivo: <strong class="text-gray-200 font-mono">${esc(vpnCfg.certificateFileName || 'não anexado')}</strong></span>
+                            </div>` : ''}
+                            ${vpnCertMissing ? '<div class="bg-amber-950/40 border border-amber-500/40 rounded-lg p-2.5 text-[11px] text-amber-200"><i class="fa-solid fa-triangle-exclamation mr-1"></i> VPN OpenVPN ativa, porém sem certificado anexado. Edite o cadastro e anexe o arquivo de certificado.</div>' : ''}
+                            ${vpnWgMissing ? '<div class="bg-amber-950/40 border border-amber-500/40 rounded-lg p-2.5 text-[11px] text-amber-200"><i class="fa-solid fa-triangle-exclamation mr-1"></i> VPN WireGuard incompleta: preencha chave privada, IP da interface e chave pública do peer.</div>' : ''}
+                        ` : '<div class="text-xs text-gray-500">VPN Corporativa Lansoft desativada no cadastro. Edite o equipamento para configurar OpenVPN (certificado) ou WireGuard.</div>'}
+                    </section>
+
+                    <section id="det-security" class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <div class="mk-card p-4 space-y-2">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-fire-flame-curved text-amber-500"></i> Regras de Firewall &amp; NAT <span class="text-[10px] font-normal text-gray-400">(${fwRules.length})</span></h5>
+                            <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">${fwHtml}</div>
+                        </div>
+                        <div class="mk-card p-4 space-y-3">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-gears text-cyan-500"></i> Serviços, Rotinas e Credenciais</h5>
+                            <div class="grid grid-cols-2 gap-2 text-[11px]">
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block">Rotinas Vinculadas</span>
+                                    <strong class="text-indigo-300">${(eq.attachedRoutines || []).length} rotina(s)</strong>
+                                </div>
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block">Portas Físicas</span>
+                                    <strong class="text-blue-300">${eq.portRenaming && eq.portRenaming.enabled === false ? 'Sem renomeação' : 'Padrão WAN/LAN'}</strong>
+                                </div>
+                            </div>
+                            <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700 text-[11px] space-y-1">
+                                <div class="flex justify-between gap-2"><span class="text-gray-400">Credencial admin:</span><strong class="text-amber-300 font-mono select-all break-all">${esc(eq.password || '(vazia / etiqueta)')}</strong></div>
+                                <div class="flex justify-between gap-2"><span class="text-gray-400">Credencial Lansoft:</span><strong class="text-emerald-300 font-mono select-all break-all">${esc(eq.lansoftPassword || '(gerada no provisionamento)')}</strong></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="det-backups" class="mk-card p-4 space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-down text-sky-500"></i> Backups / Provisionamento Offline</h5>
+                            <button onclick="appUI.openOfflineProvisioningModal(${eq.id})" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"><i class="fa-solid fa-file-code mr-1"></i> Gerar / Exportar Pacote Offline</button>
+                        </div>
+                        ${offline ? `
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block">Script .RSC</span>
+                                    <strong class="text-sky-300 font-mono break-all">${esc(offline.scriptFileName || 'N/I')}</strong>
+                                </div>
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block">Instruções</span>
+                                    <strong class="text-sky-300 font-mono break-all">${esc(offline.instructionsFileName || 'N/I')}</strong>
+                                </div>
+                                <div class="bg-gray-900/60 p-2.5 rounded-lg border border-gray-700">
+                                    <span class="text-gray-400 block">Exportado em</span>
+                                    <strong class="text-gray-200">${offline.exportedAt ? new Date(offline.exportedAt).toLocaleString('pt-BR') : 'N/I'}</strong>
+                                </div>
+                            </div>
+                            ${offline.savedRscPath ? `<div class="text-[11px] text-gray-400 break-all"><i class="fa-solid fa-folder-open text-amber-500 mr-1"></i> Cópia local: <code class="text-gray-200">${esc(offline.savedRscPath)}</code></div>` : ''}
+                        ` : '<div class="text-xs text-gray-500">Nenhum pacote offline exportado para este equipamento ainda. Use o botão acima para gerar o script .rsc + instruções (backup/restauração e aplicação manual).</div>'}
+                    </section>
+
+                    <section id="det-history" class="mk-card p-4 space-y-2">
+                        <h5 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-clock-rotate-left text-purple-500"></i> Histórico Recente do Equipamento</h5>
+                        <div class="max-h-52 overflow-y-auto pr-1">${logsHtml}</div>
+                    </section>
+
+                    <div class="flex flex-wrap justify-end gap-2 pt-1">
+                        <button onclick="appUI.runHardwareDiagnostic(${eq.id})" class="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 px-3 py-2 rounded-lg text-xs font-semibold border border-emerald-500/40 cursor-pointer">
+                            <i class="fa-solid fa-plug-circle-check mr-1"></i> Testar Hardware Real
+                        </button>
+                        <button onclick="appUI.launchWinbox(${eq.id}, true)" class="bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 px-3 py-2 rounded-lg text-xs font-semibold border border-indigo-500/40 cursor-pointer">
+                            <i class="fa-solid fa-ethernet mr-1"></i> MAC-WinBox (${esc(eq.mac)})
+                        </button>
+                        <button onclick="appUI.closeDetailsModal(); appUI.openModalForEdit(${eq.id})" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 px-3 py-2 rounded-lg text-xs font-semibold border border-blue-500/40 cursor-pointer">
+                            <i class="fa-solid fa-pen-to-square mr-1"></i> Editar Cadastro
+                        </button>
+                    </div>
                 </div>
             </div>
         `;
 
         document.getElementById('details-modal').classList.remove('hidden');
+        const scrollEl = document.getElementById('details-scroll');
+        if (scrollEl) scrollEl.scrollTop = 0;
     }
 
     closeDetailsModal() {
@@ -1977,7 +2296,7 @@ class UIComponents {
         try {
             return JSON.parse(text);
         } catch (_) {
-            throw new Error(`O servidor local respondeu algo inesperado em ${url} (HTTP ${res.status}). Reinicie o servidor (feche e rode "node server.js" novamente) para carregar a v4.9.0.`);
+            throw new Error(`O servidor local respondeu algo inesperado em ${url} (HTTP ${res.status}). Reinicie o servidor (feche e rode "node server.js" novamente) para carregar a v5.0.0.`);
         }
     }
 

@@ -13,7 +13,7 @@ class DatabaseManager {
         this.transactionLock = false;
 
         this.state = {
-            version: '4.9.0',
+            version: '5.0.0',
             lastTransactionId: null,
             updatedAt: new Date().toISOString(),
             equipments: [],
@@ -1195,6 +1195,7 @@ class DatabaseManager {
             model: payload.model || '',
             lastAuditAt: payload.lastAuditAt || null,
             offlineProvisioning: payload.offlineProvisioning || (isEdit && this.getEquipmentById(payload.id) ? (this.getEquipmentById(payload.id).offlineProvisioning || null) : null),
+            lastDiagnostic: payload.lastDiagnostic || (isEdit && this.getEquipmentById(payload.id) ? (this.getEquipmentById(payload.id).lastDiagnostic || null) : null),
             links: Array.isArray(payload.links) && payload.links.length > 0 ? payload.links : [
                 {
                     name: 'WAN 1',

@@ -6,11 +6,104 @@
     <title>NetAdmin RB Pro — Automação e Provisionamento Real MikroTik RouterOS</title>
     <!-- Assets locais (aplicação funciona 100% offline em campo, sem CDN externo) -->
     <script src="assets/vendor/tailwindcss.js"></script>
+    <script>
+        // Tema claro inspirado no console do MKController: superfícies brancas, fundo azul-acinzentado e escala "gray" invertida.
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        gray: {
+                            50: '#0f172a',
+                            100: '#1e293b',
+                            200: '#334155',
+                            300: '#475569',
+                            400: '#64748b',
+                            500: '#94a3b8',
+                            600: '#cbd5e1',
+                            700: '#e2e8f0',
+                            800: '#ffffff',
+                            900: '#f8fafc',
+                            950: '#f1f5f9'
+                        }
+                    },
+                    boxShadow: {
+                        sm: '0 1px 2px rgba(15,23,42,.05)',
+                        md: '0 8px 24px rgba(15,23,42,.08)',
+                        lg: '0 12px 32px rgba(37,99,235,.18)',
+                        '2xl': '0 24px 60px rgba(15,23,42,.20)'
+                    }
+                }
+            }
+        };
+    </script>
     <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
     <style>
         html { -webkit-text-size-adjust: 100%; }
-        body { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+        body { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f3f6fb !important; color: #1e293b !important; }
         .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+
+        /* Tema claro MKController: textos e superfícies com contraste adequado */
+        body .text-white { color: #0f172a !important; }
+        body .text-gray-100, body .text-gray-200 { color: #1e293b !important; }
+        body .text-gray-300 { color: #475569 !important; }
+        body .text-gray-400 { color: #64748b !important; }
+        body .text-gray-500 { color: #94a3b8 !important; }
+        body .text-emerald-300, body .text-emerald-400 { color: #047857 !important; }
+        body .text-blue-300, body .text-blue-400 { color: #1d4ed8 !important; }
+        body .text-amber-300, body .text-amber-400 { color: #b45309 !important; }
+        body .text-cyan-300, body .text-cyan-400 { color: #0e7490 !important; }
+        body .text-purple-300, body .text-purple-400 { color: #7e22ce !important; }
+        body .text-red-300, body .text-red-400 { color: #b91c1c !important; }
+        body .text-indigo-300, body .text-indigo-400 { color: #4338ca !important; }
+        body .text-sky-300, body .text-sky-400 { color: #0369a1 !important; }
+        body .text-gray-100.font-mono, body .text-amber-200, body .text-amber-100 { color: #92400e !important; }
+        body .text-emerald-100, body .text-emerald-200 { color: #065f46 !important; }
+        body .text-red-100, body .text-red-200 { color: #991b1b !important; }
+        body .text-blue-100, body .text-blue-200 { color: #1e40af !important; }
+        body .text-indigo-100, body .text-indigo-200 { color: #3730a3 !important; }
+        body .text-purple-100, body .text-purple-200 { color: #6b21a8 !important; }
+        body .text-cyan-100, body .text-cyan-200 { color: #155e75 !important; }
+        body .text-sky-100, body .text-sky-200 { color: #075985 !important; }
+        body .text-teal-200 { color: #115e59 !important; }
+
+        /* Botões primários coloridos continuam com texto branco */
+        body [class~="bg-blue-600"], body [class~="bg-blue-500"], body [class~="hover:bg-blue-500"]:hover,
+        body [class~="bg-indigo-600"], body [class~="hover:bg-indigo-500"]:hover,
+        body [class~="bg-emerald-600"], body [class~="hover:bg-emerald-500"]:hover,
+        body [class~="bg-amber-600"], body [class~="hover:bg-amber-500"]:hover,
+        body [class~="bg-cyan-600"], body [class~="hover:bg-cyan-500"]:hover,
+        body [class~="bg-purple-600"], body [class~="hover:bg-purple-500"]:hover,
+        body [class~="bg-red-600"], body [class~="hover:bg-red-500"]:hover,
+        body [class~="bg-sky-600"], body [class~="hover:bg-sky-500"]:hover { color: #ffffff !important; }
+        body [class~="bg-blue-600"] i, body [class~="bg-emerald-600"] i, body [class~="bg-amber-600"] i,
+        body [class~="bg-cyan-600"] i, body [class~="bg-purple-600"] i, body [class~="bg-red-600"] i,
+        body [class~="bg-sky-600"] i, body [class~="bg-indigo-600"] i { color: #ffffff !important; }
+
+        /* Fundos translúcidos escuros -> tints suaves no tema claro */
+        body [class~="bg-amber-950/20"], body [class~="bg-amber-950/40"], body [class~="bg-amber-950/50"], body [class~="bg-amber-950/60"] { background-color: #fffbeb !important; }
+        body [class~="bg-emerald-950"], body [class~="bg-emerald-950/30"], body [class~="bg-emerald-950/40"], body [class~="bg-emerald-950/50"], body [class~="bg-emerald-950/60"] { background-color: #ecfdf5 !important; }
+        body [class~="bg-red-950/20"], body [class~="bg-red-950/40"], body [class~="bg-red-950/50"], body [class~="bg-red-950/60"], body [class~="bg-red-950/70"] { background-color: #fef2f2 !important; }
+        body [class~="bg-blue-950/60"] { background-color: #eff6ff !important; }
+        body [class~="bg-indigo-950/30"] { background-color: #eef2ff !important; }
+        body [class~="bg-purple-900/60"] { background-color: #f5f3ff !important; }
+        body [class~="bg-cyan-950"] { background-color: #ecfeff !important; }
+        body [class~="hover:bg-amber-900/40"]:hover { background-color: #fef3c7 !important; }
+        body [class~="hover:bg-blue-900/40"]:hover { background-color: #dbeafe !important; }
+        body [class~="hover:bg-cyan-900/40"]:hover { background-color: #cffafe !important; }
+        body [class~="hover:bg-emerald-900/40"]:hover { background-color: #d1fae5 !important; }
+        body [class~="hover:bg-purple-900/40"]:hover { background-color: #ede9fe !important; }
+        body [class~="hover:bg-red-900/40"]:hover, body [class~="hover:bg-red-900/50"]:hover, body [class~="hover:bg-red-900/60"]:hover { background-color: #fee2e2 !important; }
+
+        /* Cards e superfícies no padrão MKController */
+        body [class~="bg-gray-800"] { background-color: #ffffff !important; }
+        body.console-main main { background: transparent !important; border: none !important; padding-left: 0 !important; padding-right: 0 !important; box-shadow: none !important; }
+        @media (min-width: 1024px) {
+            body.console-main main { padding-top: 0 !important; }
+        }
+        .mk-card { background: #ffffff !important; border: 1px solid #e5eaf2 !important; border-radius: 14px; box-shadow: 0 2px 10px rgba(15,23,42,.04); }
+        .mk-stat-card { background: #ffffff !important; border: 1px solid #e5eaf2 !important; border-radius: 14px; box-shadow: 0 2px 10px rgba(15,23,42,.04); transition: box-shadow .18s ease, transform .18s ease; }
+        .mk-stat-card:hover { box-shadow: 0 8px 24px rgba(15,23,42,.08); transform: translateY(-1px); }
+        .details-menu-active { background: #eff6ff !important; color: #1d4ed8 !important; box-shadow: inset 0 0 0 1px #bfdbfe; }
 
         /* Navegação horizontal no mobile/tablet sem barra de rolagem visível */
         .nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
@@ -57,11 +150,11 @@
         }
     </style>
 </head>
-<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
+<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col mk-light">
 
-    <!-- Topbar -->
-    <header class="bg-gray-800 border-b border-gray-700 shadow-md">
-        <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-wrap justify-between items-center gap-2 sm:gap-3">
+    <!-- Topbar estilo MKController: fundo claro, marca à esquerda e status à direita -->
+    <header class="bg-gray-800 border-b border-gray-700 shadow-sm sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 sm:py-3 flex flex-wrap justify-between items-center gap-2 sm:gap-3">
             <div class="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
                 <div class="bg-blue-600 p-2 sm:p-2.5 rounded-xl text-white shadow-lg shadow-blue-600/30 shrink-0">
                     <i class="fa-solid fa-network-wired text-lg sm:text-xl"></i>
@@ -72,8 +165,8 @@
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-wrap w-full sm:w-auto sm:justify-end">
-                <button onclick="appUI.scanLocalNetworkForRbs()" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 shrink-0">
-                    <i class="fa-solid fa-satellite-dish text-indigo-400"></i>
+                <button onclick="appUI.scanLocalNetworkForRbs()" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 shrink-0">
+                    <i class="fa-solid fa-satellite-dish"></i>
                     <span class="hidden sm:inline">Descobrir RBs na Rede (ARP/8728)</span>
                     <span class="sm:hidden">Descobrir RBs</span>
                 </button>
@@ -84,15 +177,19 @@
                 <span id="backend-status-badge" class="text-[10px] sm:text-xs bg-blue-950/60 text-blue-300 border border-blue-700/50 px-2 sm:px-3 py-1 rounded-full font-medium max-w-full truncate">
                     <i class="fa-solid fa-database text-blue-400 text-[10px] mr-1.5"></i> Inicializando...
                 </span>
+                <span class="hidden md:flex items-center gap-2 text-xs text-gray-400 border-l border-gray-700 pl-3">
+                    <i class="fa-solid fa-user-shield text-blue-500"></i>
+                    <span>TI / Administrador</span>
+                </span>
             </div>
         </div>
     </header>
 
     <!-- Main Container -->
-    <div class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6 flex flex-col lg:flex-row gap-4 lg:gap-6">
+    <div class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-6 flex flex-col lg:flex-row gap-4 lg:gap-6">
 
         <!-- Sidebar / Navegação (horizontal rolável no mobile, lateral no desktop) -->
-        <aside class="w-full lg:w-64 bg-gray-800 rounded-xl p-2.5 sm:p-4 border border-gray-700 shadow-sm flex flex-col justify-between shrink-0">
+        <aside class="w-full lg:w-60 bg-gray-800 rounded-2xl p-2.5 sm:p-4 border border-gray-700 shadow-sm flex flex-col justify-between shrink-0 lg:sticky lg:top-20 lg:self-start">
             <nav class="nav-scroll flex lg:flex-col gap-1.5 sm:gap-2 overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0">
                 <a href="#" onclick="appUI.switchTab('dashboard'); return false;" id="nav-dashboard" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg bg-blue-600 text-white font-medium transition shadow-md shadow-blue-600/20 whitespace-nowrap shrink-0 text-sm">
                     <i class="fa-solid fa-chart-pie w-5"></i>
@@ -126,7 +223,7 @@
                     Mantenha conexão física local (MAC-WinBox / Ethernet LAN) durante qualquer operação de reset ou reconfiguração.
                 </div>
                 <div class="pt-3 border-t border-gray-700 text-xs text-gray-500 text-center">
-                    v4.9.0 — Produção 100% Hardware Real + Offline + VPN OpenVPN/WireGuard
+                    v5.0.0 — Console clara, VPN OpenVPN/WireGuard e Provisionamento Offline
                 </div>
             </div>
         </aside>
@@ -151,7 +248,7 @@
                 </div>
 
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                    <div class="mk-stat-card bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
                         <div class="flex justify-between items-center">
                             <div>
                                 <p class="text-gray-400 text-[10px] sm:text-xs uppercase font-semibold">Total de RBs</p>
@@ -162,7 +259,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                    <div class="mk-stat-card bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
                         <div class="flex justify-between items-center">
                             <div>
                                 <p class="text-gray-400 text-xs uppercase font-semibold">Empresas Atendidas</p>
@@ -173,7 +270,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                    <div class="mk-stat-card bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
                         <div class="flex justify-between items-center">
                             <div>
                                 <p class="text-gray-400 text-xs uppercase font-semibold">Status do Parque</p>
@@ -184,7 +281,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                    <div class="mk-stat-card bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
                         <div class="flex justify-between items-center">
                             <div>
                                 <p class="text-gray-400 text-xs uppercase font-semibold">Links WAN &amp; Failover</p>
@@ -209,6 +306,19 @@
                         <!-- Renderizado via JS -->
                     </div>
                 </div>
+
+                <!-- Pendências e Alertas da Frota (adaptado do conceito de observações/alertas do MKController) -->
+                <div class="mk-card p-3 sm:p-5 space-y-3">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-1.5 border-b border-gray-800 pb-2">
+                        <h3 class="text-xs sm:text-sm font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2">
+                            <i class="fa-solid fa-bell text-amber-500"></i> Pendências &amp; Alertas da Frota
+                        </h3>
+                        <span id="dashboard-alert-count" class="text-[11px] text-gray-400">0 pendência(s)</span>
+                    </div>
+                    <div id="dashboard-alerts-list" class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <!-- Renderizado via JS -->
+                    </div>
+                </div>
             </div>
 
             <!-- TAB 2: Gerenciamento de RB -->
@@ -229,6 +339,20 @@
                             <span>Cadastrar Equipamento</span>
                         </button>
                     </div>
+                </div>
+
+                <!-- Busca e filtro da frota -->
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <div class="relative flex-1">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-500"></i>
+                        <input type="text" id="inventory-search" oninput="appUI.renderInventoryTable()" placeholder="Buscar por empresa, alias, IP ou MAC..." class="w-full bg-gray-900 border border-gray-700 rounded-lg pl-8 pr-3 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <select id="inventory-status-filter" onchange="appUI.renderInventoryTable()" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500 sm:w-48">
+                        <option value="ALL">Todos os status</option>
+                        <option value="NEW">Novos / do zero</option>
+                        <option value="PROD">Em produção</option>
+                        <option value="VPN">Com VPN Corporativa</option>
+                    </select>
                 </div>
 
                 <!-- Tabela de Equipamentos (cartões no mobile via .responsive-table) -->
@@ -1272,19 +1396,19 @@
     <!-- MODAL 6: DETALHES DO EQUIPAMENTO & DIAGNÓSTICO DE HARDWARE              -->
     <!-- ======================================================================= -->
     <div id="details-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl max-h-[92vh] flex flex-col">
-            <div class="flex justify-between items-center gap-2 pb-4 border-b border-gray-700">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-6xl w-full p-4 sm:p-5 shadow-2xl max-h-[94vh] flex flex-col">
+            <div class="flex justify-between items-center gap-2 pb-3 border-b border-gray-700">
                 <h3 class="text-sm sm:text-base font-bold text-white flex items-center">
-                    <i class="fa-solid fa-circle-info text-blue-500 mr-2"></i> Ficha Técnica &amp; Diagnóstico RouterBoard
+                    <i class="fa-solid fa-circle-info text-blue-500 mr-2"></i> Visão Geral do Dispositivo &amp; Diagnóstico RouterBoard
                 </h3>
                 <button onclick="appUI.closeDetailsModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer shrink-0">
                     <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
             </div>
-            <div id="details-content" class="py-4 space-y-3 text-sm overflow-y-auto flex-1 min-h-0">
+            <div id="details-content" class="py-3 text-sm overflow-hidden flex-1 min-h-0">
                 <!-- Preenchido via JS -->
             </div>
-            <div class="pt-4 border-t border-gray-700 flex flex-wrap justify-end gap-2">
+            <div class="pt-3 border-t border-gray-700 flex flex-wrap justify-end gap-2">
                 <button onclick="appUI.closeDetailsModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition cursor-pointer">Fechar</button>
             </div>
         </div>

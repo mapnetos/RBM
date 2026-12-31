@@ -1,6 +1,6 @@
 # 🤖 Guia Mestre de Engenharia para Agentes de IA — NetAdmin RB Pro
 
-> **Versão de Referência do Projeto:** `v4.9.0`  
+> **Versão de Referência do Projeto:** `v5.0.0`  
 > **Público-Alvo:** Modelos e Agentes Autônomos de Inteligência Artificial que forem atuar no desenvolvimento, depuração, manutenção ou evolução do NetAdmin RB Pro.  
 > **Objetivo Deste Documento:** Fornecer contexto completo, histórico técnico, diretrizes arquiteturais, regras operacionais invioláveis e o estado exato do projeto para que qualquer IA possa assumir tarefas sem introduzir regressões ou desvios de padrão.
 
@@ -53,7 +53,7 @@ Ao trabalhar na evolução da interface visual (UX/UI):
 
 ## 4. Histórico Completo de Engenharia (Fases 1 a 9 Já Entregues)
 
-Abaixo está o resumo técnico de todas as fases já consolidadas na versão atual (`v4.9.0`):
+Abaixo está o resumo técnico de todas as fases já consolidadas na versão atual (`v5.0.0`):
 
 ### Fase 1 — Fundação e Regra Inviolável do Cofre de Senhas
 - Criado o padrão corporativo de **8 Etapas Oficiais RouterOS**:
@@ -136,6 +136,13 @@ Abaixo está o resumo técnico de todas as fases já consolidadas na versão atu
 - Certificado OpenVPN é anexado no cadastro, salvo em `data/certificados/<EMPRESA/ALIAS>/` (ignorado no Git) e enviado/importado na RB via `backend/routeros_vpn_helper.js`; endpoints `/api/vpn/certificates/upload` e `/api/vpn/certificates/file`.
 - Provisionamento offline `.rsc` inclui `/certificate import` + `/interface ovpn-client` (ou comandos WireGuard) e instruções para enviar o certificado em `Files`; modal offline permite baixar o certificado.
 - Auditoria lê `ovpn-client`, `wireguard`, `wireguard/peers` e `certificate`; delta/aplicação seletiva contemplam `VPN_CONFIG` preservando metadados locais do certificado.
+
+### Fase 13 — Console Claro estilo MKController, Device Overview e Eficiência de Frota (`v5.0.0`)
+- Análise do MKController (console público/screenshots + Knowledge Center): túnel VPN de saída do equipamento para a nuvem, console claro com submenu de dispositivo e cards de resumo, telemetria, alertas/observações, backups, histórico, NATCloud, UniFi/Starlink e Voucher/ISP. Validado que no nosso cenário a VPN é **cliente final → empresa de TI** (OpenVPN/WireGuard já implementados), sem necessidade de túnel para nuvem externa.
+- Layout convertido para tema claro MKController (fundo `#f3f6fb`, superfícies brancas, azul primário, escala `gray` invertida no Tailwind + overrides de contraste) e topbar/sidebar redesenhadas.
+- `showDetailsModal` virou **Device Overview** com submenu lateral e seções (General information, Interfaces/IP, Internet Link, VPN Corporativa, Firewall & Serviços, Backups/Offline, Histórico), cards de resumo e telemetria persistida (`equipment.lastDiagnostic`: CPU, memória, storage, uptime extraídos de `/system/resource`).
+- Inventário com busca/filtro (`ALL/NEW/PROD/VPN`) e dashboard com painel **Pendências & Alertas da Frota** (equipamento novo, OpenVPN sem certificado, WireGuard incompleto, sem pacote offline).
+- Funcionalidades cloud-native do MKController (NATCloud, UniFi/Starlink, Voucher, ISP billing, SSO) permanecem fora do escopo local e anotadas para roadmap; migração PostgreSQL planejada para próximo ciclo.
 
 ---
 

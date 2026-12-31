@@ -194,7 +194,14 @@ class RouterOSNetworkTools {
                     boardName: resourceObj['board-name'] || routerboardObj.model || 'RouterBoard',
                     architecture: resourceObj['architecture-name'] || '',
                     uptime: resourceObj.uptime || '',
-                    cpuLoad: resourceObj['cpu-load'] ? `${resourceObj['cpu-load']}%` : '',
+                    cpuLoad: resourceObj['cpu-load'] !== undefined ? `${resourceObj['cpu-load']}%` : '',
+                    cpuLoadPercent: Number(resourceObj['cpu-load']) || 0,
+                    cpuCount: resourceObj['cpu-count'] || '',
+                    cpuFrequency: resourceObj['cpu-frequency'] ? `${resourceObj['cpu-frequency']} MHz` : '',
+                    totalMemory: Number(resourceObj['total-memory']) || 0,
+                    freeMemory: Number(resourceObj['free-memory']) || 0,
+                    totalHdd: Number(resourceObj['total-hdd-space']) || 0,
+                    freeHdd: Number(resourceObj['free-hdd-space']) || 0,
                     serialNumber: routerboardObj['serial-number'] || 'N/D'
                 };
                 client.close();
@@ -222,7 +229,14 @@ class RouterOSNetworkTools {
                     boardName: resource?.['board-name'] || 'RouterOS v7',
                     architecture: resource?.['architecture-name'] || '',
                     uptime: resource?.uptime || '',
-                    cpuLoad: resource?.['cpu-load'] ? `${resource['cpu-load']}%` : '',
+                    cpuLoad: resource?.['cpu-load'] !== undefined ? `${resource['cpu-load']}%` : '',
+                    cpuLoadPercent: Number(resource?.['cpu-load']) || 0,
+                    cpuCount: resource?.['cpu-count'] || '',
+                    cpuFrequency: resource?.['cpu-frequency'] ? `${resource['cpu-frequency']} MHz` : '',
+                    totalMemory: Number(resource?.['total-memory']) || 0,
+                    freeMemory: Number(resource?.['free-memory']) || 0,
+                    totalHdd: Number(resource?.['total-hdd-space']) || 0,
+                    freeHdd: Number(resource?.['free-hdd-space']) || 0,
                     serialNumber: 'Via REST'
                 };
             } catch (err) {
