@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetAdmin RB Pro — Automação e Provisionamento Real MikroTik RouterOS</title>
+    <!-- Assets locais (aplicação funciona 100% offline em campo, sem CDN externo) -->
+    <script src="assets/vendor/tailwindcss.js"></script>
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
+    <style>
+        html { -webkit-text-size-adjust: 100%; }
+        body { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+        .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+
+        /* Navegação horizontal no mobile/tablet sem barra de rolagem visível */
+        .nav-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+        .nav-scroll::-webkit-scrollbar { display: none; }
+
+        /* Tabelas responsivas: viram cartões empilhados em telas < 768px */
+        @media (max-width: 767px) {
+            table.responsive-table { display: block; width: 100%; }
+            table.responsive-table thead { display: none; }
+            table.responsive-table tbody { display: block; width: 100%; }
+            table.responsive-table tr {
+                display: block;
+                width: 100%;
+                background: rgba(17, 24, 39, 0.55);
+                border: 1px solid rgba(55, 65, 81, 0.9);
+                border-radius: 0.75rem;
+                padding: 0.75rem;
+                margin-bottom: 0.75rem;
+            }
+            table.responsive-table td {
+                display: block;
+                width: 100%;
+                border: none !important;
+                padding: 0.35rem 0 !important;
+                text-align: left !important;
+            }
+            table.responsive-table td[data-label]::before {
+                content: attr(data-label);
+                display: block;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.05em;
+                text-transform: uppercase;
+                color: #9ca3af;
+                margin-bottom: 0.25rem;
+            }
+            table.responsive-table td:empty { display: none; }
+            table.responsive-table td > div.flex { justify-content: flex-start !important; }
+            table.responsive-table td .max-w-md,
+            table.responsive-table td .max-w-xs { max-width: 100% !important; }
+        }
+        @media (max-width: 400px) {
+            .btn-mobile-compact { padding-left: 0.65rem; padding-right: 0.65rem; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
+
+    <!-- Topbar -->
+    <header class="bg-gray-800 border-b border-gray-700 shadow-md">
+        <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-wrap justify-between items-center gap-2 sm:gap-3">
+            <div class="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+                <div class="bg-blue-600 p-2 sm:p-2.5 rounded-xl text-white shadow-lg shadow-blue-600/30 shrink-0">
+                    <i class="fa-solid fa-network-wired text-lg sm:text-xl"></i>
+                </div>
+                <div class="min-w-0">
+                    <span class="text-base sm:text-xl font-bold tracking-wide whitespace-nowrap">NetAdmin <span class="text-blue-500">RB Pro</span></span>
+                    <span class="hidden xl:inline-block ml-2 text-xs text-gray-400 border-l border-gray-700 pl-2">Engenharia &amp; Automação MikroTik RouterOS (API 8728 / v6 &amp; v7)</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap w-full sm:w-auto sm:justify-end">
+                <button onclick="appUI.scanLocalNetworkForRbs()" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 shrink-0">
+                    <i class="fa-solid fa-satellite-dish text-indigo-400"></i>
+                    <span class="hidden sm:inline">Descobrir RBs na Rede (ARP/8728)</span>
+                    <span class="sm:hidden">Descobrir RBs</span>
+                </button>
+                <span class="hidden md:flex items-center space-x-1.5 text-xs bg-emerald-950/60 border border-emerald-700/50 text-emerald-300 px-3 py-1.5 rounded-lg font-medium">
+                    <i class="fa-solid fa-microchip text-emerald-400"></i>
+                    <span>Produção 100% RB Real (API 8728)</span>
+                </span>
+                <span id="backend-status-badge" class="text-[10px] sm:text-xs bg-blue-950/60 text-blue-300 border border-blue-700/50 px-2 sm:px-3 py-1 rounded-full font-medium max-w-full truncate">
+                    <i class="fa-solid fa-database text-blue-400 text-[10px] mr-1.5"></i> Inicializando...
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6 flex flex-col lg:flex-row gap-4 lg:gap-6">
+
+        <!-- Sidebar / Navegação (horizontal rolável no mobile, lateral no desktop) -->
+        <aside class="w-full lg:w-64 bg-gray-800 rounded-xl p-2.5 sm:p-4 border border-gray-700 shadow-sm flex flex-col justify-between shrink-0">
+            <nav class="nav-scroll flex lg:flex-col gap-1.5 sm:gap-2 overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0">
+                <a href="#" onclick="appUI.switchTab('dashboard'); return false;" id="nav-dashboard" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg bg-blue-600 text-white font-medium transition shadow-md shadow-blue-600/20 whitespace-nowrap shrink-0 text-sm">
+                    <i class="fa-solid fa-chart-pie w-5"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#" onclick="appUI.switchTab('rb-management'); return false;" id="nav-rb-management" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                    <i class="fa-solid fa-server w-5"></i>
+                    <span>Gerenciamento de RB</span>
+                </a>
+                <a href="#" onclick="appUI.switchTab('automation'); return false;" id="nav-automation" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                    <i class="fa-solid fa-gears w-5"></i>
+                    <span>Automação (Comandos &amp; Rotinas)</span>
+                </a>
+                <a href="#" onclick="appUI.switchTab('audit'); return false;" id="nav-audit" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                    <i class="fa-solid fa-magnifying-glass-chart w-5"></i>
+                    <span>Auditoria (Compare &amp; Sync)</span>
+                </a>
+                <a href="#" onclick="appUI.switchTab('logs'); return false;" id="nav-logs" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                    <i class="fa-solid fa-clock-rotate-left w-5"></i>
+                    <span>Logs &amp; Execuções</span>
+                </a>
+                <a href="#" onclick="appUI.switchTab('settings'); return false;" id="nav-settings" class="flex items-center space-x-2 sm:space-x-3 px-3 sm:px-4 py-2.5 lg:py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition whitespace-nowrap shrink-0 text-sm">
+                    <i class="fa-solid fa-sliders w-5"></i>
+                    <span>Banco Local &amp; Cofre TXT</span>
+                </a>
+            </nav>
+
+            <div class="hidden lg:block mt-6 space-y-3">
+                <div class="bg-red-950/40 border border-red-500/30 rounded-lg p-3 text-[11px] text-red-200 leading-relaxed">
+                    <div class="font-bold text-red-400 mb-1"><i class="fa-solid fa-shield-halved mr-1"></i> Diretriz de Campo:</div>
+                    Mantenha conexão física local (MAC-WinBox / Ethernet LAN) durante qualquer operação de reset ou reconfiguração.
+                </div>
+                <div class="pt-3 border-t border-gray-700 text-xs text-gray-500 text-center">
+                    v4.8.0 — Produção 100% Hardware Real + Offline
+                </div>
+            </div>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="flex-1 bg-gray-800 rounded-xl p-4 sm:p-6 border border-gray-700 shadow-sm min-w-0">
+
+            <!-- TAB 1: Dashboard -->
+            <div id="tab-dashboard" class="tab-content space-y-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                        <i class="fa-solid fa-chart-pie text-blue-500 mr-2 sm:mr-3"></i> Visão Geral da Infraestrutura
+                    </h1>
+                    <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                        <button onclick="appUI.scanLocalNetworkForRbs()" class="flex-1 sm:flex-none justify-center bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg transition shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-satellite-dish"></i> Escanear Rede
+                        </button>
+                        <button onclick="appUI.openModalForCreate()" class="flex-1 sm:flex-none justify-center bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition shadow-md flex items-center gap-2 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-plus"></i> Novo Equipamento RB
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-[10px] sm:text-xs uppercase font-semibold">Total de RBs</p>
+                                <h3 id="stat-total-rb" class="text-xl sm:text-2xl font-bold mt-1 text-white">0</h3>
+                            </div>
+                            <div class="bg-blue-500/20 p-2 sm:p-3 rounded-lg text-blue-400 shrink-0">
+                                <i class="fa-solid fa-server text-lg"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-xs uppercase font-semibold">Empresas Atendidas</p>
+                                <h3 id="stat-total-companies" class="text-2xl font-bold mt-1 text-white">0</h3>
+                            </div>
+                            <div class="bg-emerald-500/20 p-3 rounded-lg text-emerald-400">
+                                <i class="fa-solid fa-building text-lg"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-xs uppercase font-semibold">Status do Parque</p>
+                                <h3 id="stat-prod-rb" class="text-lg font-bold mt-1 text-white">0 Prod / 0 Novas</h3>
+                            </div>
+                            <div class="bg-amber-500/20 p-3 rounded-lg text-amber-400">
+                                <i class="fa-solid fa-microchip text-lg"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-700/40 p-3 sm:p-4 rounded-xl border border-gray-600/80">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-xs uppercase font-semibold">Links WAN &amp; Failover</p>
+                                <h3 id="stat-total-links" class="text-lg font-bold mt-1 text-white">0 Links</h3>
+                            </div>
+                            <div class="bg-purple-500/20 p-3 rounded-lg text-purple-400">
+                                <i class="fa-solid fa-globe text-lg"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumo Rápido de Equipamentos e Ações -->
+                <div class="bg-gray-900/40 p-3 sm:p-5 rounded-xl border border-gray-700 space-y-3">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-1.5 border-b border-gray-800 pb-2">
+                        <h3 class="text-xs sm:text-sm font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2">
+                            <i class="fa-solid fa-bolt text-amber-400"></i> Operação Direta em Equipamentos MikroTik
+                        </h3>
+                        <span class="hidden sm:inline text-xs text-gray-400">API Binária 8728/8729 &bull; REST v7 &bull; WinBox Direto (IP/MAC)</span>
+                    </div>
+                    <div id="dashboard-quick-list" class="space-y-2.5">
+                        <!-- Renderizado via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Gerenciamento de RB -->
+            <div id="tab-rb-management" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-server text-blue-500 mr-2 sm:mr-3"></i> Inventário e Provisionamento de RouterBoards
+                        </h1>
+                        <p class="text-xs text-gray-400 mt-1">Cadastre equipamentos novos ou em produção, teste a API 8728 em tempo real e execute o provisionamento de 8 etapas.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                        <button onclick="appUI.scanLocalNetworkForRbs()" class="flex-1 sm:flex-none justify-center bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-satellite-dish"></i> Descobrir na LAN
+                        </button>
+                        <button onclick="appUI.openModalForCreate()" class="flex-1 sm:flex-none justify-center bg-blue-600 hover:bg-blue-500 text-white font-medium px-4 py-2.5 rounded-lg transition flex items-center space-x-2 shadow-lg shadow-blue-600/30 cursor-pointer text-xs sm:text-sm whitespace-nowrap">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Cadastrar Equipamento</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tabela de Equipamentos (cartões no mobile via .responsive-table) -->
+                <div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-900/40">
+                    <table class="responsive-table w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-700/50 text-gray-300 text-xs uppercase tracking-wider border-b border-gray-700">
+                                <th class="p-4">Empresa / Identity / Status</th>
+                                <th class="p-4">Acesso &amp; Endereçamento L3</th>
+                                <th class="p-4">Links WAN &amp; Provedores</th>
+                                <th class="p-4">VLANs / VPN Lansoft</th>
+                                <th class="p-4 text-center">Operações Diretas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rb-table-body" class="divide-y divide-gray-800 text-sm text-gray-300">
+                            <!-- Inserido dinamicamente via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Estado Vazio -->
+                <div id="empty-state" class="hidden text-center py-12">
+                    <i class="fa-solid fa-box-open text-4xl text-gray-600 mb-2"></i>
+                    <p class="text-gray-400">Nenhum equipamento cadastrado até o momento.</p>
+                </div>
+            </div>
+
+            <!-- TAB 2.5: MENU DE AUTOMAÇÃO (BASE DE COMANDOS, ETAPAS E ROTINAS COM GARANTIA NA RB) -->
+            <div id="tab-automation" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-700 pb-4">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-gears text-emerald-400 mr-2 sm:mr-3"></i> Central de Automação — Comandos, Etapas &amp; Rotinas
+                        </h1>
+                        <p class="text-xs text-gray-400 mt-1">
+                            Cadastre comandos RouterOS parametrizáveis (<code class="text-cyan-300">{{variavel}}</code>), defina posição de regras de Firewall (<code class="text-amber-300">1, 2, 3, Topo, Fim</code>), monte rotinas com inputs dinâmicos e execute com <strong>Garantia de Leitura Pós-Escrita na RB (via IP ou MAC)</strong>.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                        <button onclick="appUI.openCommandEditorModal()" class="flex-1 sm:flex-none justify-center bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-200 border border-cyan-500/40 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-terminal"></i>
+                            <span>+ Novo Comando / Etapa</span>
+                        </button>
+                        <button onclick="appUI.openRoutineEditorModal()" class="flex-1 sm:flex-none justify-center bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-lg text-xs font-bold transition shadow-lg shadow-emerald-600/25 flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-layer-group"></i>
+                            <span>+ Criar Nova Rotina</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Seção 1: Catálogo de Rotinas (Sequência de Passos com Input e Garantia Read-After-Write) -->
+                <div class="space-y-3">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-1.5">
+                        <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                            <i class="fa-solid fa-route"></i> 1. Rotinas de Automação Prontas para Execução
+                        </h2>
+                        <span class="text-[11px] text-gray-400">
+                            <i class="fa-solid fa-shield-check text-emerald-400 mr-1"></i> Toda rotina valida cada etapa na RB após execução (<code class="text-emerald-300">/print</code>)
+                        </span>
+                    </div>
+                    <div id="automation-routines-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Renderizado via JS -->
+                    </div>
+                </div>
+
+                <!-- Seção 2: Base de Comandos e Etapas Atômicas -->
+                <div class="space-y-3 pt-4 border-t border-gray-700">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-1.5">
+                        <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
+                            <i class="fa-solid fa-code"></i> 2. Base de Comandos &amp; Etapas Parametrizáveis
+                        </h2>
+                        <span class="hidden sm:inline text-[11px] text-gray-400">
+                            Use <code class="text-cyan-300">{{nome_variavel}}</code> no comando para gerar campos de preenchimento automático
+                        </span>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-900/40">
+                        <table class="responsive-table w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-700/50 text-gray-300 text-xs uppercase tracking-wider border-b border-gray-700">
+                                    <th class="p-3.5">Nome da Etapa / Categoria</th>
+                                    <th class="p-3.5">Template de Comando RouterOS</th>
+                                    <th class="p-3.5">Inputs &amp; Posição Firewall</th>
+                                    <th class="p-3.5 text-center">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="automation-commands-tbody" class="divide-y divide-gray-800 text-xs text-gray-300">
+                                <!-- Renderizado via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: Auditoria (Compare & Sync) -->
+            <div id="tab-audit" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-magnifying-glass-chart text-cyan-400 mr-2 sm:mr-3"></i> Auditoria em Tempo Real (Compare &amp; Sync)
+                        </h1>
+                        <p class="text-xs text-gray-400 mt-1">Conecta na RB via API 8728, extrai `/system/identity`, `/interface/vlan`, `/ip/address`, `/ip/route`, `/ip/firewall`, `/ip/pool`, `/tool/netwatch` e `/user`, e compara com a Base Local.</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                        <select id="audit-rb-select" onchange="appUI.runAuditOnSelected(this.value)" class="flex-1 sm:flex-none min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            <!-- Opções via JS -->
+                        </select>
+                        <button onclick="appUI.runAuditOnSelected()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition shrink-0 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-bolt mr-1"></i> Ler RB Real
+                        </button>
+                    </div>
+                </div>
+
+                <div id="audit-report-container">
+                    <!-- Relatório Compare & Sync injetado via JS -->
+                </div>
+            </div>
+
+            <!-- TAB 4: Logs & Execuções -->
+            <div id="tab-logs" class="tab-content hidden space-y-5">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-clock-rotate-left text-blue-500 mr-2 sm:mr-3"></i> Logs Estruturados &amp; Histórico de Etapas
+                        </h1>
+                        <p class="text-xs text-gray-400 mt-1">Formato persistente: [TIMESTAMP] [TIPO] [EQUIPAMENTO_ID] [ETAPA] MENSAGEM_DETALHADA</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <select id="log-filter-type" onchange="appUI.renderLogs()" class="flex-1 sm:flex-none min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200">
+                            <option value="ALL">Todos os Tipos</option>
+                            <option value="INFO">INFO</option>
+                            <option value="SUCCESS">SUCCESS</option>
+                            <option value="WARNING">WARNING (Inclui Senhas Pré-Aplicação)</option>
+                            <option value="ERROR">ERROR</option>
+                        </select>
+                        <button onclick="appUI.clearLogs()" class="bg-red-600/20 hover:bg-red-600/40 text-red-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-red-500/30 cursor-pointer whitespace-nowrap">
+                            <i class="fa-solid fa-trash mr-1"></i> Limpar Logs
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-gray-950 p-3 sm:p-4 rounded-xl border border-gray-700 font-mono text-xs text-gray-300 h-[60vh] sm:h-[460px] overflow-y-auto space-y-1" id="logs-container">
+                    <!-- Logs gerados dinamicamente -->
+                </div>
+            </div>
+
+            <!-- TAB 5: Configurações, Banco Local & Cofre de Senhas TXT -->
+            <div id="tab-settings" class="tab-content hidden space-y-6">
+                <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center">
+                    <i class="fa-solid fa-sliders text-blue-500 mr-2 sm:mr-3"></i> Banco de Dados Local (ACID) &amp; Cofre de Senhas (.TXT)
+                </h1>
+
+                <!-- Cofre de Senhas TXT exigido pelo passo_a_passo_config_rb.md -->
+                <div class="bg-amber-950/20 p-4 sm:p-5 rounded-xl border border-amber-600/40 space-y-3">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-amber-300 flex items-center">
+                                <i class="fa-solid fa-key mr-2"></i> Cofre de Senhas Geradas (admin &amp; Lansoft) — Registro Pré-RB
+                            </h3>
+                            <p class="text-xs text-gray-400">Todas as senhas geradas na Etapa 1 são salvas em <code>data/senhas_provisionadas.txt</code>, no SQLite e no log antes de serem enviadas para a RB.</p>
+                        </div>
+                        <button onclick="appUI.downloadCredentialsTxt()" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer shrink-0 w-full sm:w-auto">
+                            <i class="fa-solid fa-file-lines mr-1.5"></i> Baixar senhas_provisionadas.txt
+                        </button>
+                    </div>
+                    <textarea id="credentials-txt-area" readonly class="w-full h-36 bg-gray-950 border border-amber-700/40 rounded-lg p-3 font-mono text-xs text-amber-200 focus:outline-none"></textarea>
+                </div>
+
+                <!-- Base JSON / SQLite Dump -->
+                <div class="bg-gray-700/30 p-4 sm:p-5 rounded-xl border border-gray-700 space-y-3">
+                    <h3 class="text-sm sm:text-base font-semibold text-white"><i class="fa-solid fa-database text-blue-400 mr-2"></i> Estado Transacional do Banco Local (SQLite / IndexedDB / JSON)</h3>
+                    <p class="text-xs text-gray-400">Exporte ou restaure o snapshot completo de equipamentos, links, VLANs, transações e logs.</p>
+                    <textarea id="json-export-area" readonly class="w-full h-52 bg-gray-950 border border-gray-700 rounded-lg p-3 font-mono text-xs text-blue-300 focus:outline-none"></textarea>
+                    <div class="flex flex-wrap gap-3 pt-1">
+                        <button onclick="appUI.copyJsonData()" class="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
+                            <i class="fa-solid fa-copy mr-1"></i> Copiar JSON
+                        </button>
+                        <button onclick="appUI.downloadJsonBackup()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
+                            <i class="fa-solid fa-download mr-1"></i> Baixar Backup JSON
+                        </button>
+                        <label class="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
+                            <i class="fa-solid fa-upload mr-1"></i> Importar / Restaurar JSON
+                            <input type="file" accept=".json" onchange="appUI.importJsonFromInput(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 0: DESCOBERTA DE RBs NA REDE LOCAL (ARP / PORTA 8728 & 8291)      -->
+    <!-- ======================================================================= -->
+    <div id="discovery-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-indigo-500/50 rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col">
+            <div class="flex justify-between items-center pb-3 border-b border-gray-700 gap-2">
+                <h3 class="text-sm sm:text-base font-bold text-indigo-300 flex items-center">
+                    <i class="fa-solid fa-satellite-dish mr-2"></i> Descoberta de RouterBoards na Rede Local (ARP &amp; Portas 8728/8291)
+                </h3>
+                <button onclick="appUI.closeDiscoveryModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="discovery-results-list" class="space-y-2.5 overflow-y-auto flex-1 min-h-0">
+                <!-- Preenchido via JS -->
+            </div>
+            <div class="pt-3 border-t border-gray-700 flex flex-wrap justify-between items-center gap-2">
+                <button onclick="appUI.scanLocalNetworkForRbs()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
+                    <i class="fa-solid fa-rotate mr-1"></i> Escanear Novamente
+                </button>
+                <button onclick="appUI.closeDiscoveryModal()" class="bg-gray-700 hover:bg-gray-600 text-gray-200 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer">
+                    Fechar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 1: CADASTRO / EDIÇÃO DE EQUIPAMENTO (ORGANIZADO POR SEÇÕES)       -->
+    <!-- ======================================================================= -->
+    <div id="rb-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center p-4 sm:p-5 border-b border-gray-700 gap-2">
+                <h3 id="modal-title" class="text-base sm:text-lg font-bold text-white flex items-center">
+                    <i class="fa-solid fa-microchip text-blue-500 mr-2"></i> Cadastrar Novo Equipamento
+                </h3>
+                <button onclick="appUI.closeModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="rb-form" onsubmit="appUI.saveEquipmentForm(event)" class="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+                <input type="hidden" id="edit-id">
+
+                <!-- SEÇÃO 1: Identificação, Acesso Base e Status (Novo vs Produção) -->
+                <div class="bg-gray-900/50 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-gray-800 pb-3">
+                        <h4 class="text-xs font-bold text-blue-400 uppercase tracking-wider flex items-center">
+                            <i class="fa-solid fa-building mr-2"></i> 1. Identificação, Acesso Base &amp; Captura / Restauração de Estado Real
+                        </h4>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="appUI.importLiveStateIntoModalForm()" class="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5" title="Conecta na RB física agora e preenche todas as seções abaixo (Interfaces, Links, Firewall, Rotas, DNS, Netwatch) com o que está configurado nela">
+                                <i class="fa-solid fa-cloud-arrow-down"></i>
+                                <span>Importar Estado Atual da RB Física</span>
+                            </button>
+                            <label class="flex items-center space-x-2 text-xs bg-amber-500/15 text-amber-300 border border-amber-500/40 px-3 py-1.5 rounded-lg cursor-pointer font-semibold">
+                                <input type="checkbox" id="isNewEquipment" class="rounded bg-gray-900 border-gray-700 text-amber-500 focus:ring-amber-500">
+                                <span>Equipamento Novo / Provisionamento do Zero</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Nome da Empresa *</label>
+                            <input type="text" id="companyName" required placeholder="Ex: Matriz Logística S.A." class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Alias da Empresa (System Identity) *</label>
+                            <input type="text" id="companyAlias" required placeholder="Ex: MATRIZ-SP" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 font-mono focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">IP Atual (ou 0.0.0.0 se Resetada) *</label>
+                            <input type="text" id="ip" required placeholder="192.168.88.1 ou 0.0.0.0" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 font-mono focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Endereço MAC (Acesso L2) *</label>
+                            <input type="text" id="mac" required placeholder="48:A9:8A:31:CA:25" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 font-mono focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Usuário Padrão</label>
+                            <input type="text" id="username" placeholder="admin" value="admin" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Senha Atual / Etiqueta</label>
+                            <input type="text" id="password" placeholder="(Vazia ou senha da etiqueta)" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 font-mono focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEÇÃO 2: Construtor Dinâmico de Interfaces (Bridges & VLANs) com Predefinições Opcionais -->
+                <div class="bg-gray-900/50 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-gray-800 pb-3">
+                        <div>
+                            <h4 class="text-xs font-bold text-blue-400 uppercase tracking-wider flex items-center">
+                                <i class="fa-solid fa-network-wired mr-2"></i> 2. Interfaces Lógicas (Bridges &amp; VLANs), IP, Pool DHCP e Portas
+                            </h4>
+                            <p class="text-[11px] text-gray-400 mt-0.5">
+                                Adicione Bridges (informando IP, Pool ex: <code>100-250</code> ou <code>-</code> sem DHCP, e Portas ex: <code>3,4,5</code>) ou VLANs (ID, IP, Pool ou <code>-</code>, e por onde ela sai: <code>Bridge_LAN</code> ou porta física).
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 shrink-0">
+                            <button type="button" onclick="appUI.addInterfaceRow({ type: 'bridge', name: 'Bridge_LAN', ip: '192.168.1.1/24', dhcpPool: '100-250', ports: '3,4,5' })" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-blue-500/30 flex items-center space-x-1 cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> <span>Nova Bridge</span>
+                            </button>
+                            <button type="button" onclick="appUI.addInterfaceRow({ type: 'vlan', vlanId: '15', name: 'vlan15', ip: '10.0.10.1/23', dhcpPool: '-', parentInterface: 'Bridge_LAN' })" class="bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-cyan-500/30 flex items-center space-x-1 cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> <span>Nova VLAN</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Barra de Predefinições Rápidas (Preenche ao clicar, sem obrigar o uso) -->
+                    <div class="bg-gray-950/70 p-3 rounded-xl border border-gray-800 space-y-2">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-[11px] font-bold uppercase text-amber-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Predefinições Rápidas (Clique para inserir/preencher — Uso Opcional):
+                            </span>
+                            <label class="flex items-center space-x-2 text-xs text-emerald-300 font-semibold cursor-pointer bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-700/50">
+                                <input type="checkbox" id="vpnLansoft" checked class="rounded bg-gray-900 border-gray-700 text-emerald-600">
+                                <span>Ativar VPN Lansoft</span>
+                            </label>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="appUI.insertPresetInterface('BRIDGE_LAN')" class="bg-gray-800 hover:bg-blue-900/40 text-blue-200 border border-blue-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + Bridge_LAN (192.168.1.1/24 • Pool 100-250 • Portas 3,4,5)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetInterface('VLAN_10_ADM')" class="bg-gray-800 hover:bg-cyan-900/40 text-cyan-200 border border-cyan-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + VLAN 10 ADM (10.10.10.1/24)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetInterface('VLAN_30_CLIENTES')" class="bg-gray-800 hover:bg-cyan-900/40 text-cyan-200 border border-cyan-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + VLAN ID 30 CLIENTES (172.16.0.1/22)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetInterface('VLAN_50_CAMERAS')" class="bg-gray-800 hover:bg-cyan-900/40 text-cyan-200 border border-cyan-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + VLAN 50 CÂMERAS (10.10.50.1/24)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetInterface('VLAN_20_IOT')" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer">
+                                + VLAN 20 IoT (10.10.20.1/24)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetInterface('VLAN_17_EQUIP')" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 px-2.5 py-1 rounded-lg text-[11px] transition cursor-pointer">
+                                + VLAN 17 EQUIPAMENTOS (Pool: -)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lista Dinâmica de Interfaces (Bridges e VLANs) -->
+                    <div id="interfaces-container" class="space-y-3">
+                        <!-- Linhas de interfaces (Bridge / VLAN) injetadas via JS -->
+                    </div>
+                </div>
+
+                <!-- SEÇÃO 3: Múltiplos Links de Internet (Array de Provedores) -->
+                <div class="bg-gray-900/50 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h4 class="text-xs font-bold text-blue-400 uppercase tracking-wider flex items-center">
+                            <i class="fa-solid fa-globe mr-2"></i> 3. Múltiplos Links de Internet (WAN Principal &amp; Backup Failover)
+                        </h4>
+                        <button type="button" onclick="appUI.addLinkRow()" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-blue-500/30 flex items-center space-x-1 cursor-pointer">
+                            <i class="fa-solid fa-plus"></i> <span>Adicionar Link WAN</span>
+                        </button>
+                    </div>
+                    <div id="links-container" class="space-y-3">
+                        <!-- Linhas de links injetadas via JS -->
+                    </div>
+                </div>
+
+                <!-- SEÇÃO 4: Firewall, NAT, Posicionamento (1, 2, 3, TOP, BOTTOM) & Rotinas Vinculadas -->
+                <div class="bg-gray-900/50 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-gray-800 pb-3">
+                        <div>
+                            <h4 class="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center">
+                                <i class="fa-solid fa-shield-halved mr-2"></i> 4. Firewall (Filter, NAT, Mangle), Posição na Tabela e Rotinas Vinculadas
+                            </h4>
+                            <p class="text-[11px] text-gray-400 mt-0.5">
+                                Adicione regras de Firewall com posição exata (<code>1, 2, 3...</code>, <code>TOP</code> ou <code>BOTTOM</code>), use as predefinições opcionais ou vincule Rotinas da Central de Automação passando IPs/Portas personalizados.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 shrink-0">
+                            <button type="button" onclick="appUI.addFirewallRuleRow({ table: 'filter', chain: 'input', action: 'accept', protocol: 'tcp', dstPort: '8291', position: '1', comment: 'Liberar Porta Custom' })" class="bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-amber-500/30 flex items-center space-x-1 cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> <span>+ Regra Filter</span>
+                            </button>
+                            <button type="button" onclick="appUI.addFirewallRuleRow({ table: 'nat', chain: 'dstnat', action: 'dst-nat', protocol: 'tcp', dstPort: '3389', inInterface: 'LIST:WAN', toAddresses: '192.168.1.200', toPorts: '3389', position: '1', comment: 'Port Forward NAT' })" class="bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-purple-500/30 flex items-center space-x-1 cursor-pointer">
+                                <i class="fa-solid fa-plus"></i> <span>+ Regra NAT (Port Forward / Masq)</span>
+                            </button>
+                            <button type="button" onclick="appUI.addAttachedRoutineRow()" class="bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-indigo-500/30 flex items-center space-x-1 cursor-pointer">
+                                <i class="fa-solid fa-gears"></i> <span>+ Vincular Rotina Predefinida</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Barra de Predefinições de Firewall (Clique para preencher/inserir — Uso Opcional) -->
+                    <div class="bg-gray-950/70 p-3 rounded-xl border border-gray-800 space-y-2">
+                        <span class="text-[11px] font-bold uppercase text-amber-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bolt"></i> Predefinições Rápidas de Firewall &amp; NAT (Clique para inserir e editar Portas/IPs — Sem Obrigatoriedade):
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="appUI.insertPresetFirewall('NAT_MASQUERADE_WAN')" class="bg-gray-800 hover:bg-purple-900/40 text-purple-200 border border-purple-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + NAT Masquerade (Saída Lista WAN)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetFirewall('ANTI_DNS_AMPLIFICATION')" class="bg-gray-800 hover:bg-amber-900/40 text-amber-200 border border-amber-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + Anti-DNS Amplification (Drop UDP/TCP 53 WAN)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetFirewall('WINBOX_GERENCIA_INPUT')" class="bg-gray-800 hover:bg-emerald-900/40 text-emerald-200 border border-emerald-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + Liberar Gerência WinBox/API (8291, 8728 no Topo)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetFirewall('ISOLATE_CLIENTES_TO_ADM')" class="bg-gray-800 hover:bg-red-900/40 text-red-200 border border-red-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + Isolar VLAN Clientes da VLAN ADM (Forward Drop)
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetFirewall('ISOLATE_IOT_CAMERAS_TO_LAN')" class="bg-gray-800 hover:bg-red-900/40 text-red-200 border border-red-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + Isolar VLAN Câmeras/IoT da LAN
+                            </button>
+                            <button type="button" onclick="appUI.insertPresetFirewall('PORT_FORWARD_RDP_SERVER')" class="bg-gray-800 hover:bg-blue-900/40 text-blue-200 border border-blue-500/30 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer">
+                                + Port Forward Completo (NAT dst-nat + Filter Forward)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lista Dinâmica de Regras de Firewall do Equipamento -->
+                    <div class="space-y-2">
+                        <span class="text-[11px] font-bold uppercase text-gray-400 block">Regras de Firewall Declaradas neste Equipamento (Mantidas / Restauráveis na RB):</span>
+                        <div id="firewall-rules-container" class="space-y-2.5">
+                            <!-- Linhas de regras de firewall injetadas via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Lista de Rotinas da Central de Automação Vinculadas ao Equipamento -->
+                    <div class="space-y-2 pt-2 border-t border-gray-800">
+                        <span class="text-[11px] font-bold uppercase text-indigo-300 block">Rotinas da Central de Automação Vinculadas a esta RB (Com Inputs Personalizados):</span>
+                        <div id="attached-routines-container" class="space-y-2.5">
+                            <!-- Rotinas vinculadas injetadas via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEÇÃO 5: Serviços Avançados, DNS, Rotas Estáticas, Failover Netwatch, VPN e Portas (Estado Completo) -->
+                <div class="bg-gray-900/50 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-gray-800 pb-3">
+                        <div>
+                            <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center">
+                                <i class="fa-solid fa-sliders mr-2"></i> 5. Parâmetros das Demais Etapas (DNS, Rotas Estáticas, Failover Netwatch, VPN &amp; Portas Físicas)
+                            </h4>
+                            <p class="text-[11px] text-gray-400 mt-0.5">
+                                Personalize todos os parâmetros das Etapas 2, 5, 7 e 8 para manter ou restaurar o estado exato da RouterBoard a qualquer momento.
+                            </p>
+                        </div>
+                        <button type="button" onclick="appUI.addStaticRouteRow()" class="bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-emerald-500/30 flex items-center space-x-1 cursor-pointer shrink-0">
+                            <i class="fa-solid fa-route"></i> <span>+ Rota Estática Extra</span>
+                        </button>
+                    </div>
+
+                    <!-- DNS, Lease Time DHCP e Netwatch Failover -->
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-gray-950/60 p-3.5 rounded-xl border border-gray-800">
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase text-blue-300 mb-1">Servidores DNS (Etapa 5)</label>
+                            <input type="text" id="eq-dns-servers" value="8.8.8.8,1.1.1.1" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono" placeholder="8.8.8.8,1.1.1.1">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase text-amber-300 mb-1">Tempo de Lease DHCP (Etapa 7)</label>
+                            <input type="text" id="eq-dhcp-lease" value="08:00:00" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono" placeholder="08:00:00 ou 1d">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase text-emerald-300 mb-1 flex items-center justify-between">
+                                <span>Host Failover Netwatch (Etapa 8)</span>
+                                <input type="checkbox" id="eq-netwatch-enabled" checked class="rounded bg-gray-900 border-gray-700 text-emerald-500" title="Ativar Netwatch">
+                            </label>
+                            <input type="text" id="eq-netwatch-host" value="8.8.8.8" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono" placeholder="8.8.8.8">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase text-emerald-300 mb-1">Intervalo / Timeout Netwatch</label>
+                            <div class="flex gap-1.5">
+                                <input type="text" id="eq-netwatch-interval" value="00:00:10" class="w-2/3 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono" placeholder="00:00:10">
+                                <input type="text" id="eq-netwatch-timeout" value="1s" class="w-1/3 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white font-mono" placeholder="1s">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- VPN Lansoft / L2TP Client e Nomenclatura das Interfaces Físicas (Etapa 2) -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <div class="bg-gray-950/60 p-3.5 rounded-xl border border-gray-800 space-y-2">
+                            <span class="text-[11px] font-bold uppercase text-emerald-300 block">Configuração VPN Corporativa L2TP (Etapa 8):</span>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Nome Interface VPN</label>
+                                    <input type="text" id="eq-vpn-name" value="vpn-lansoft" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Servidor (Connect-To)</label>
+                                    <input type="text" id="eq-vpn-server" value="vpn.lansoft.com.br" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] uppercase text-gray-400 mb-0.5">Usuário VPN (Auto se vazio)</label>
+                                    <input type="text" id="eq-vpn-user" placeholder="rb-alias" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white font-mono">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-gray-950/60 p-3.5 rounded-xl border border-gray-800 space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[11px] font-bold uppercase text-blue-300">Nomenclatura Portas Físicas (Etapa 2):</span>
+                                <label class="flex items-center space-x-1.5 text-[11px] text-gray-300 cursor-pointer">
+                                    <input type="checkbox" id="eq-port-renaming-enabled" checked class="rounded bg-gray-900 border-gray-700 text-blue-500">
+                                    <span>Aplicar Nomes</span>
+                                </label>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                                <input type="text" id="eq-port-ether1" value="ether1-WAN1" title="Nome ether1" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                                <input type="text" id="eq-port-ether2" value="ether2-WAN2" title="Nome ether2" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                                <input type="text" id="eq-port-ether3" value="ether3-LAN" title="Nome ether3" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                                <input type="text" id="eq-port-ether4" value="ether4-LAN" title="Nome ether4" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                                <input type="text" id="eq-port-ether5" value="ether5-LAN" title="Nome ether5" class="bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white font-mono min-w-0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rotas Estáticas Adicionais -->
+                    <div class="space-y-2">
+                        <span class="text-[11px] font-bold uppercase text-gray-400 block">Rotas Estáticas Adicionais (/ip route — Mantidas no Estado da RB):</span>
+                        <div id="static-routes-container" class="space-y-2">
+                            <!-- Rotas estáticas injetadas via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-gray-700">
+                    <button type="button" onclick="appUI.saveEquipmentFormAndDownloadFromRb()" class="px-4 py-2 bg-teal-600/30 hover:bg-teal-600/50 text-teal-200 border border-teal-500/40 font-semibold rounded-lg text-xs transition cursor-pointer flex items-center gap-1.5" title="Conecta na RB física agora, baixa todas as configurações atuais dela (Interfaces, Links, Firewall, Rotas, DNS) e já salva no banco local">
+                        <i class="fa-solid fa-cloud-arrow-down"></i>
+                        <span>Baixar Configs da RB Física e Salvar</span>
+                    </button>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="appUI.closeModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-xs font-semibold transition cursor-pointer">Cancelar</button>
+                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg text-xs transition shadow-md cursor-pointer flex items-center gap-1.5">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>Apenas Salvar Cadastro</span>
+                        </button>
+                        <button type="button" onclick="appUI.saveEquipmentFormAndExportOffline()" class="px-4 py-2 bg-sky-600/30 hover:bg-sky-600/50 text-sky-200 border border-sky-500/40 font-bold rounded-lg text-xs transition shadow-lg cursor-pointer flex items-center gap-1.5" title="Salva o cadastro, registra as senhas no cofre/TXT e exporta o script .RSC + instruções para execução manual (sem conexão API)">
+                            <i class="fa-solid fa-file-code"></i>
+                            <span>Salvar e Provisionar Offline (.RSC + Instruções)</span>
+                        </button>
+                        <button type="button" onclick="appUI.saveEquipmentFormAndProvisionNow()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs transition shadow-lg cursor-pointer flex items-center gap-1.5" title="Salva as alterações e já abre direto a aplicação na RB (Incremental ou Completa)">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>Salvar e Aplicar na RB Agora</span>
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 2: EXECUÇÃO / IMPLANTAÇÃO (CASO 1: RB ZERADA / EQUIPAMENTO NOVO)  -->
+    <!-- ======================================================================= -->
+    <div id="new-rb-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-amber-500/50 rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center pb-3 border-b border-gray-700">
+                <h3 class="text-base font-bold text-amber-400 flex items-center">
+                    <i class="fa-solid fa-box-open mr-2"></i> Implantação / Aplicação de Configurações na RouterBoard
+                </h3>
+                <button onclick="appUI.closeNewRbModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="appUI.confirmNewRbProvisioning(event)" class="space-y-4">
+                <div class="text-xs text-gray-300">
+                    Equipamento selecionado: <strong id="new-rb-popup-alias" class="text-white"></strong>
+                </div>
+
+                <div class="bg-red-950/60 border border-red-500/50 p-3 rounded-lg text-xs text-red-200 flex items-start gap-2.5">
+                    <i class="fa-solid fa-triangle-exclamation text-red-400 text-base mt-0.5"></i>
+                    <span>
+                        <strong>AVISO DE PRESENÇA FÍSICA:</strong> Certifique-se de que o técnico está fisicamente conectado na RB. Caso a RB esteja zerada (<code>0.0.0.0</code>), o Bootstrap via MAC-Telnet (UDP 20561) e a aplicação das configurações do cadastro serão realizados automaticamente.
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-900/60 p-4 rounded-xl border border-gray-700">
+                    <div>
+                        <label class="block text-xs font-semibold text-amber-300 mb-1">IP Atual de Acesso (ou 0.0.0.0 se Zerada) *</label>
+                        <input type="text" id="new-rb-access-ip" required value="0.0.0.0" class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-amber-300 mb-1">Senha Atual da RB (Vazia ou Etiqueta)</label>
+                        <input type="text" id="new-rb-current-pass" placeholder="(Deixe em branco se sem senha)" class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-blue-300 mb-1">IP Lógico Bridge Principal (Cadastro)</label>
+                        <input type="text" id="new-rb-bridge-ip" required value="192.168.1.1/24" class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-blue-300 mb-1">IP / Máscara VLAN Clientes (Se houver)</label>
+                        <input type="text" id="new-rb-vlan20-ip" value="172.16.0.1/22" class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white font-mono">
+                    </div>
+
+                    <div class="sm:col-span-2 pt-2 border-t border-gray-800">
+                        <label class="block text-xs font-bold text-emerald-300 mb-1.5">Cenário de Operação no Equipamento:</label>
+                        <select id="new-rb-operation-scenario" onchange="appUI.onOperationScenarioChanged('new')" class="w-full bg-gray-950 border border-emerald-500/50 rounded-lg px-3 py-2.5 text-xs font-semibold text-white">
+                            <option value="CASE_1_FRESH_DEPLOY">1. RB Zerada para Implantar (Aplicar todas as configurações informadas no cadastro)</option>
+                            <option value="CASE_2_REPLACE_OR_RECONFIG">2. Trocando de RB ou Reconfigurando Completa (Aplicar 100% do estado do cadastro)</option>
+                            <option value="CASE_3_INCREMENTAL_ONLY">3. Adicionar/Alterar Apenas Configuração Específica (Executar só o que é novo sem tocar no que já existe)</option>
+                        </select>
+                    </div>
+
+                    <!-- Painel de Seleção Incremental / Específica (Exibido apenas no Caso 3) -->
+                    <div id="new-rb-selective-panel" class="sm:col-span-2 hidden bg-gray-950/90 p-3.5 rounded-xl border border-cyan-500/40 space-y-2.5">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-[11px] font-bold uppercase text-cyan-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-list-check"></i> Controle Incremental: O que será executado na RB (Sem alterar o resto):
+                            </span>
+                            <div class="flex gap-1.5">
+                                <button type="button" onclick="appUI.loadDeltaPreviewForModal('new')" class="bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-200 border border-cyan-500/40 px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer">
+                                    <i class="fa-solid fa-rotate mr-1"></i> Detectar Apenas o Que é Novo na RB
+                                </button>
+                                <button type="button" onclick="appUI.toggleAllDeltaCheckboxes('new', true)" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-0.5 rounded text-[10px] cursor-pointer">Marcar Todos</button>
+                                <button type="button" onclick="appUI.toggleAllDeltaCheckboxes('new', false)" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-0.5 rounded text-[10px] cursor-pointer">Desmarcar</button>
+                            </div>
+                        </div>
+                        <div id="new-rb-delta-list" class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                            <!-- Checkboxes dos itens incrementais -->
+                        </div>
+                    </div>
+                </div>
+
+                <div id="new-rb-password-notice" class="text-[11px] text-gray-400">
+                    <i class="fa-solid fa-lock text-emerald-400 mr-1"></i> Nos Casos 1 e 2, as senhas dos usuários <code class="text-white">admin</code> e <code class="text-white">Lansoft</code> são salvas em <code>data/senhas_provisionadas.txt</code> <strong>antes</strong> do envio à RB. No Caso 3 (Incremental), a senha atual da RB é mantida inalterada.
+                </div>
+
+                <div class="flex justify-end gap-3 pt-3 border-t border-gray-700">
+                    <button type="button" onclick="appUI.closeNewRbModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition cursor-pointer">Cancelar</button>
+                    <button type="submit" id="new-rb-submit-btn" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-sm transition shadow-lg cursor-pointer">
+                        <i class="fa-solid fa-play mr-1.5"></i> Executar Configuração na RB
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 3: OPERAÇÃO EM RB EM PRODUÇÃO (CASO 3 INCREMENTAL OU CASO 2 TOTAL)-->
+    <!-- ======================================================================= -->
+    <div id="prod-risk-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border-2 border-red-500/70 rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center pb-3 border-b border-gray-700">
+                <h3 class="text-base font-bold text-amber-400 flex items-center">
+                    <i class="fa-solid fa-sliders mr-2 text-lg"></i> Aplicar Alterações ou Reconfigurar RB em Produção
+                </h3>
+                <button onclick="appUI.closeProdRiskModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs text-gray-200">
+                <div id="prod-risk-rb-alias" class="bg-gray-900 p-3 rounded-lg border border-amber-500/40 font-mono font-bold text-amber-300 text-sm"></div>
+
+                <div class="bg-gray-900/70 p-3.5 rounded-xl border border-gray-700 space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-emerald-300 mb-1.5">O que você deseja executar nesta RB em Produção?</label>
+                        <select id="prod-rb-operation-scenario" onchange="appUI.onOperationScenarioChanged('prod')" class="w-full bg-gray-950 border border-emerald-500/50 rounded-lg px-3 py-2.5 text-xs font-semibold text-white">
+                            <option value="CASE_3_INCREMENTAL_ONLY">3. Adicionar/Alterar Apenas Configuração Específica (Troca de Provedor, Nova Regra/NAT, Nova Interface ou VPN — Sem refazer o que já existe)</option>
+                            <option value="CASE_2_REPLACE_OR_RECONFIG">2. Trocando de RB ou Reconfigurando Completa (Aplicar todas as 8 Etapas completas do cadastro)</option>
+                            <option value="CASE_1_FRESH_DEPLOY">1. RB Zerada para Implantar (Aplicar configuração completa do cadastro do zero)</option>
+                        </select>
+                    </div>
+
+                    <!-- Painel do Caso 3: Controle Incremental e Seletivo -->
+                    <div id="prod-rb-selective-panel" class="bg-gray-950/90 p-3.5 rounded-xl border border-cyan-500/40 space-y-2.5">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <span id="prod-rb-delta-summary-badge" class="text-[11px] font-bold uppercase text-cyan-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-code-compare"></i> Itens Novos / Alterados a Aplicar na RB (Sem tocar no restante):
+                            </span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="appUI.loadDeltaPreviewForModal('prod')" class="bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-200 border border-cyan-500/40 px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer">
+                                    <i class="fa-solid fa-rotate mr-1"></i> Comparar com a RB Agora
+                                </button>
+                                <button type="button" onclick="appUI.toggleShowUnchangedDeltaItems('prod')" id="prod-toggle-unchanged-btn" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 px-2 py-0.5 rounded text-[10px] cursor-pointer">
+                                    Mostrar itens que já existem na RB
+                                </button>
+                                <button type="button" onclick="appUI.toggleAllDeltaCheckboxes('prod', true)" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-0.5 rounded text-[10px] cursor-pointer">Marcar Todos</button>
+                                <button type="button" onclick="appUI.toggleAllDeltaCheckboxes('prod', false)" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-2 py-0.5 rounded text-[10px] cursor-pointer">Desmarcar</button>
+                            </div>
+                        </div>
+                        <div id="prod-rb-delta-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                            <!-- Checkboxes dos itens incrementais -->
+                        </div>
+                    </div>
+
+                    <!-- Campos de confirmação de IPs base (usados quando Caso 1 ou 2 é escolhido) -->
+                    <div id="prod-rb-full-ips-box" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-800">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 mb-1">Confirmar IP Bridge Principal:</label>
+                            <input type="text" id="prod-rb-bridge-ip" value="192.168.1.1/24" class="w-full bg-gray-950 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-400 mb-1">Confirmar IP/Máscara VLAN Clientes:</label>
+                            <input type="text" id="prod-rb-vlan20-ip" value="172.16.0.1/22" class="w-full bg-gray-950 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white font-mono">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alerta e Checkbox obrigatório apenas para Reconfiguração Completa (Cenários 1 e 2) -->
+                <div id="prod-full-reconfig-risk-box" class="hidden space-y-2.5">
+                    <div class="bg-red-950/70 border border-red-500/60 p-3 rounded-xl text-red-100 leading-relaxed">
+                        <strong class="text-red-300 block mb-0.5"><i class="fa-solid fa-user-shield mr-1"></i> AVISO DE RECONFIGURAÇÃO COMPLETA (8 ETAPAS):</strong>
+                        Você selecionou reaplicar todas as 8 Etapas completas do cadastro (incluindo novas senhas e todas as interfaces). Certifique-se de estar conectado localmente.
+                    </div>
+
+                    <label class="flex items-start space-x-3 bg-gray-900 p-3 rounded-xl border border-red-500/40 cursor-pointer select-none">
+                        <input type="checkbox" id="prod-risk-checkbox" onchange="appUI.toggleProdRiskButton(this)" class="mt-0.5 rounded bg-gray-950 border-red-500 text-red-600 focus:ring-red-500 w-4 h-4">
+                        <span class="text-xs font-semibold text-gray-100">
+                            "Estou ciente do risco e desejo reconfigurar todas as 8 etapas desta RB em produção."
+                        </span>
+                    </label>
+                </div>
+
+                <!-- Aviso otimizado para o Cenário 3 (Incremental / Apenas o que é novo) -->
+                <div id="prod-incremental-safe-notice" class="bg-emerald-950/50 border border-emerald-500/40 p-3 rounded-xl text-emerald-100 leading-relaxed flex items-center gap-2.5">
+                    <i class="fa-solid fa-shield-check text-emerald-400 text-base"></i>
+                    <span>
+                        <strong>Modo de Atualização Incremental Ativo:</strong> Apenas os itens marcados acima (ex: novas regras de Firewall/NAT, troca de provedor WAN, nova interface ou VPN) serão aplicados via API 8728, <strong>sem alterar senhas e sem mexer no que já está funcionando na RB</strong>.
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-3 pt-3 border-t border-gray-700">
+                <button type="button" onclick="appUI.closeProdRiskModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition cursor-pointer">Cancelar</button>
+                <button type="button" id="prod-risk-confirm-btn" onclick="appUI.confirmProdRbProvisioning()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-sm transition shadow-lg cursor-pointer flex items-center gap-2">
+                    <i class="fa-solid fa-bolt"></i> <span>Aplicar Apenas Itens Selecionados na RB</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 4: EXECUÇÃO DE PROVISIONAMENTO POR ETAPAS (1 A 8)                 -->
+    <!-- ======================================================================= -->
+    <div id="automation-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-3xl w-full p-4 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center pb-3 border-b border-gray-700">
+                <h3 class="text-base font-bold text-white flex items-center">
+                    <i class="fa-solid fa-terminal text-amber-500 mr-2"></i> Execução Sequencial RouterOS CLI (8 Etapas Oficiais)
+                </h3>
+                <button onclick="appUI.closeAutomationModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div id="automation-cred-banner" class="hidden bg-amber-950/50 border border-amber-500/50 rounded-xl p-3.5 text-xs"></div>
+
+            <div class="w-full bg-gray-900 rounded-full h-2 overflow-hidden border border-gray-700">
+                <div id="automation-progress-fill" class="bg-blue-500 h-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <div id="automation-terminal" class="bg-gray-950 p-4 rounded-xl border border-gray-700 font-mono text-xs text-green-400 h-80 overflow-y-auto space-y-1">
+                <!-- Logs em tempo real -->
+            </div>
+
+            <div class="pt-3 border-t border-gray-700 flex flex-wrap justify-between items-center gap-3">
+                <span id="automation-status" class="text-xs text-amber-400 font-semibold">
+                    <i class="fa-solid fa-spinner fa-spin mr-1"></i> Executando...
+                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="resume-validate-auto-btn" onclick="appUI.validateAndContinuePausedStage()" class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs transition shadow-lg cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-forward-step"></i> <span>Validar Etapa na RB e Prosseguir</span>
+                    </button>
+                    <button id="retry-current-auto-btn" onclick="appUI.retryPausedStage()" class="hidden px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-xs transition shadow-lg cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-rotate-right"></i> <span>Tentar Etapa Novamente</span>
+                    </button>
+                    <button id="close-auto-btn" disabled onclick="appUI.closeAutomationModal()" class="px-4 py-2 bg-gray-700 text-gray-500 rounded-lg text-sm transition cursor-not-allowed">
+                        Concluir e Fechar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 5: CONEXÃO DIRETA API/SSH & GERADOR CLI (SEM ARQUIVOS .BAT)       -->
+    <!-- ======================================================================= -->
+    <div id="direct-console-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-purple-500/40 rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center gap-2 p-4 sm:p-5 border-b border-gray-700">
+                <h3 id="direct-console-title" class="text-base font-bold text-white flex items-center">
+                    <i class="fa-solid fa-terminal text-purple-400 mr-2"></i> Console Direto RouterOS API
+                </h3>
+                <button onclick="appUI.closeDirectConsoleModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 flex-1">
+                <!-- Coluna Esquerda: Terminal Interativo Direto -->
+                <div class="flex flex-col space-y-3">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold uppercase text-purple-300 tracking-wider">
+                            <i class="fa-solid fa-plug-circle-check mr-1"></i> Terminal Interativo RouterOS (API 8728)
+                        </span>
+                        <div class="flex gap-1.5">
+                            <button onclick="appUI.launchWinbox(appUI.activeConsoleEquipmentId, false)" class="bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 px-2.5 py-1 rounded text-[11px] border border-purple-500/40 cursor-pointer">
+                                <i class="fa-solid fa-window-restore mr-1"></i> WinBox (IP)
+                            </button>
+                            <button onclick="appUI.launchWinbox(appUI.activeConsoleEquipmentId, true)" class="bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 px-2.5 py-1 rounded text-[11px] border border-indigo-500/40 cursor-pointer">
+                                <i class="fa-solid fa-ethernet mr-1"></i> MAC-WinBox
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="appUI.sendConsoleCommand('/system resource print')" class="bg-gray-900 hover:bg-gray-700 text-gray-200 px-2 py-1 rounded text-[11px] font-mono border border-gray-700 cursor-pointer">/system resource</button>
+                        <button onclick="appUI.sendConsoleCommand('/interface print')" class="bg-gray-900 hover:bg-gray-700 text-gray-200 px-2 py-1 rounded text-[11px] font-mono border border-gray-700 cursor-pointer">/interface print</button>
+                        <button onclick="appUI.sendConsoleCommand('/ip address print')" class="bg-gray-900 hover:bg-gray-700 text-gray-200 px-2 py-1 rounded text-[11px] font-mono border border-gray-700 cursor-pointer">/ip address</button>
+                        <button onclick="appUI.sendConsoleCommand('/ip route print')" class="bg-gray-900 hover:bg-gray-700 text-gray-200 px-2 py-1 rounded text-[11px] font-mono border border-gray-700 cursor-pointer">/ip route</button>
+                        <button onclick="appUI.sendConsoleCommand('/user print')" class="bg-gray-900 hover:bg-gray-700 text-gray-200 px-2 py-1 rounded text-[11px] font-mono border border-gray-700 cursor-pointer">/user print</button>
+                        <button onclick="appUI.sendConsoleCommand('/tool netwatch print')" class="bg-gray-900 hover:bg-gray-700 text-gray-200 px-2 py-1 rounded text-[11px] font-mono border border-gray-700 cursor-pointer">/tool netwatch</button>
+                    </div>
+
+                    <div id="direct-console-output" class="bg-gray-950 p-3.5 rounded-xl border border-gray-700 font-mono text-xs text-gray-200 h-80 overflow-y-auto space-y-1"></div>
+
+                    <div class="flex gap-2">
+                        <input type="text" id="direct-console-input" onkeydown="if(event.key==='Enter') appUI.sendConsoleCommand()" placeholder="Digite um comando RouterOS (ex: /ip address print)..." class="flex-1 bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-purple-500">
+                        <button onclick="appUI.sendConsoleCommand()" class="bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer">
+                            Enviar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Coluna Direita: Script CLI RouterOS Completo Gerado (8 Etapas) -->
+                <div class="flex flex-col space-y-3">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold uppercase text-blue-300 tracking-wider">
+                            <i class="fa-solid fa-code mr-1"></i> Script Oficial RouterOS CLI (8 Etapas)
+                        </span>
+                        <div class="flex gap-2">
+                            <button onclick="appUI.copyGeneratedScript()" class="bg-gray-700 hover:bg-gray-600 text-white px-2.5 py-1 rounded text-xs transition cursor-pointer">
+                                <i class="fa-solid fa-copy mr-1"></i> Copiar CLI
+                            </button>
+                            <button onclick="appUI.downloadGeneratedScript()" class="bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1 rounded text-xs transition cursor-pointer">
+                                <i class="fa-solid fa-download mr-1"></i> Exportar .RSC
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="direct-console-rsc" readonly class="w-full flex-1 min-h-[360px] bg-gray-950 border border-gray-700 rounded-xl p-3.5 font-mono text-[11px] text-cyan-300 focus:outline-none"></textarea>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-gray-700 flex flex-wrap justify-end gap-2">
+                <button onclick="appUI.closeDirectConsoleModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-xs font-semibold transition cursor-pointer">Fechar Console</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 5B: PROVISIONAMENTO OFFLINE (SCRIPT .RSC + INSTRUÇÕES MANUAIS)    -->
+    <!-- ======================================================================= -->
+    <div id="offline-provisioning-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-sky-500/40 rounded-2xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center gap-2 p-4 sm:p-5 border-b border-gray-700">
+                <h3 id="offline-modal-title" class="text-base font-bold text-white flex items-center">
+                    <i class="fa-solid fa-file-code text-sky-400 mr-2"></i> Provisionamento Offline
+                </h3>
+                <button onclick="appUI.closeOfflineProvisioningModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                <div id="offline-eq-summary"></div>
+                <div class="bg-amber-950/40 border border-amber-500/40 rounded-xl p-3.5 text-xs text-amber-100">
+                    <div id="offline-credentials-banner"></div>
+                </div>
+                <div id="offline-saved-status"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="flex flex-col space-y-2">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-xs font-bold uppercase text-amber-300 tracking-wider">
+                                <i class="fa-solid fa-list-ol mr-1"></i> Instruções de Execução Manual (Reset + /import + Validação)
+                            </span>
+                            <button onclick="appUI.copyOfflineInstructions()" class="bg-gray-700 hover:bg-gray-600 text-white px-2.5 py-1 rounded text-[11px] transition cursor-pointer">
+                                <i class="fa-solid fa-copy mr-1"></i> Copiar Instruções
+                            </button>
+                        </div>
+                        <pre id="offline-instructions-preview" class="w-full h-72 lg:h-[420px] overflow-auto bg-gray-950 border border-gray-700 rounded-xl p-3.5 font-mono text-[11px] text-gray-200 whitespace-pre-wrap"></pre>
+                    </div>
+
+                    <div class="flex flex-col space-y-2">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-xs font-bold uppercase text-cyan-300 tracking-wider">
+                                <i class="fa-solid fa-code mr-1"></i> Script RouterOS .RSC (Pronto para /import pós-reset)
+                            </span>
+                            <button onclick="appUI.copyOfflineScript()" class="bg-gray-700 hover:bg-gray-600 text-white px-2.5 py-1 rounded text-[11px] transition cursor-pointer">
+                                <i class="fa-solid fa-copy mr-1"></i> Copiar Script
+                            </button>
+                        </div>
+                        <textarea id="offline-rsc-preview" readonly spellcheck="false" class="w-full h-72 lg:h-[420px] bg-gray-950 border border-gray-700 rounded-xl p-3.5 font-mono text-[11px] text-cyan-300 focus:outline-none"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-gray-700 flex flex-wrap justify-between items-center gap-3">
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="appUI.copyOfflineResetCommand()" class="bg-rose-600/20 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer" title="Copiar o comando /system reset-configuration no-defaults=yes skip-backup=yes">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Copiar Comando de Reset
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="appUI.closeOfflineProvisioningModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-xs font-semibold transition cursor-pointer">Fechar</button>
+                    <button onclick="appUI.downloadOfflineInstructions()" class="px-4 py-2 bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 border border-amber-500/40 rounded-lg text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-download mr-1"></i> Baixar Instruções (.MD)
+                    </button>
+                    <button onclick="appUI.downloadOfflineScript()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition shadow-lg cursor-pointer">
+                        <i class="fa-solid fa-download mr-1"></i> Baixar Script (.RSC)
+                    </button>
+                    <button onclick="appUI.downloadOfflineBundle()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-bold transition shadow-lg shadow-sky-600/30 cursor-pointer">
+                        <i class="fa-solid fa-file-arrow-down mr-1"></i> Baixar Script + Instruções
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 6: DETALHES DO EQUIPAMENTO & DIAGNÓSTICO DE HARDWARE              -->
+    <!-- ======================================================================= -->
+    <div id="details-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl max-h-[92vh] flex flex-col">
+            <div class="flex justify-between items-center gap-2 pb-4 border-b border-gray-700">
+                <h3 class="text-sm sm:text-base font-bold text-white flex items-center">
+                    <i class="fa-solid fa-circle-info text-blue-500 mr-2"></i> Ficha Técnica &amp; Diagnóstico RouterBoard
+                </h3>
+                <button onclick="appUI.closeDetailsModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer shrink-0">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="details-content" class="py-4 space-y-3 text-sm overflow-y-auto flex-1 min-h-0">
+                <!-- Preenchido via JS -->
+            </div>
+            <div class="pt-4 border-t border-gray-700 flex flex-wrap justify-end gap-2">
+                <button onclick="appUI.closeDetailsModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition cursor-pointer">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 7: CADASTRO / EDIÇÃO DE COMANDO OU ETAPA NA BASE DE AUTOMAÇÃO     -->
+    <!-- ======================================================================= -->
+    <div id="command-editor-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-cyan-500/50 rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center gap-2 p-4 sm:p-5 border-b border-gray-700">
+                <h3 id="command-editor-title" class="text-base font-bold text-cyan-300 flex items-center">
+                    <i class="fa-solid fa-terminal mr-2"></i> Cadastrar Comando / Etapa na Base de Automação
+                </h3>
+                <button onclick="appUI.closeCommandEditorModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="command-editor-form" onsubmit="appUI.saveCommandEditorForm(event)" class="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+                <input type="hidden" id="cmd-edit-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Nome do Comando / Etapa *</label>
+                        <input type="text" id="cmd-edit-name" required placeholder="Ex: Criar Interface VLAN" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Categoria *</label>
+                        <select id="cmd-edit-category" onchange="appUI.onCommandTemplateChanged()" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                            <option value="VLAN & Camada 2">VLAN &amp; Camada 2</option>
+                            <option value="Endereçamento IP (L3)">Endereçamento IP (L3)</option>
+                            <option value="DHCP & DNS">DHCP &amp; DNS</option>
+                            <option value="Firewall Filter">Firewall Filter (Com Posição)</option>
+                            <option value="Firewall NAT">Firewall NAT (Com Posição)</option>
+                            <option value="Roteamento & WAN">Roteamento &amp; WAN</option>
+                            <option value="Failover & Netwatch">Failover &amp; Netwatch</option>
+                            <option value="Sistema & Usuários">Sistema &amp; Usuários</option>
+                            <option value="Customizado">Customizado</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="block text-xs font-semibold uppercase text-gray-400">Template de Comando RouterOS (Use <code class="text-cyan-300">{{variavel}}</code> para inputs) *</label>
+                        <span class="text-[11px] text-gray-400">Ex: <code>/interface vlan add name={{vlan_name}} vlan-id={{vlan_id}} interface={{parent_interface}}</code></span>
+                    </div>
+                    <textarea id="cmd-edit-template" required rows="3" oninput="appUI.onCommandTemplateChanged()" placeholder="/interface vlan add name={{vlan_name}} vlan-id={{vlan_id}} interface={{parent_interface}}" class="w-full bg-gray-950 border border-gray-700 rounded-lg p-3 font-mono text-xs text-cyan-300 focus:outline-none focus:border-cyan-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-900/60 p-3.5 rounded-xl border border-gray-700">
+                    <label class="flex items-center space-x-2 text-xs text-amber-300 font-semibold cursor-pointer">
+                        <input type="checkbox" id="cmd-edit-requires-input" checked class="rounded bg-gray-950 border-gray-600 text-amber-500 focus:ring-amber-500">
+                        <span>Marcar como "Necessário Input ao Executar"</span>
+                    </label>
+                    <div>
+                        <label class="block text-[11px] font-semibold uppercase text-purple-300 mb-1">Posição Padrão (Se Regra de Firewall):</label>
+                        <input type="text" id="cmd-edit-fw-pos" placeholder="TOP (Topo/1), BOTTOM (Fim), 1, 2, 3..." class="w-full bg-gray-950 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white font-mono">
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <h4 class="text-xs font-bold uppercase text-cyan-400">Variáveis de Input Detectadas no Comando (<code class="text-white">{{...}}</code>):</h4>
+                    <div id="cmd-edit-inputs-list" class="space-y-2">
+                        <!-- Gerado dinamicamente conforme as variáveis {{...}} do comando -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-4 border-t border-gray-700">
+                    <button type="button" onclick="appUI.closeCommandEditorModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-xs font-semibold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold shadow-lg cursor-pointer">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Comando na Base
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 8: CONSTRUTOR / EDITOR DE ROTINAS DE AUTOMAÇÃO                    -->
+    <!-- ======================================================================= -->
+    <div id="routine-editor-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-emerald-500/50 rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center gap-2 p-4 sm:p-5 border-b border-gray-700">
+                <h3 id="routine-editor-title" class="text-base font-bold text-emerald-300 flex items-center">
+                    <i class="fa-solid fa-layer-group mr-2"></i> Construtor de Rotina de Automação (Sequência de Etapas)
+                </h3>
+                <button onclick="appUI.closeRoutineEditorModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="routine-editor-form" onsubmit="appUI.saveRoutineEditorForm(event)" class="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+                <input type="hidden" id="rot-edit-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Nome da Rotina *</label>
+                        <input type="text" id="rot-edit-name" required placeholder="Ex: Criar VLAN Completa com DHCP e DNS" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Descrição Técnica</label>
+                        <input type="text" id="rot-edit-desc" placeholder="Ex: Cria interface VLAN, atribui IP, cria Pool, Rede DNS e ativa DHCP Server" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <!-- Barra para Adicionar Passos da Base de Comandos -->
+                <div class="bg-gray-900/70 p-3.5 rounded-xl border border-gray-700 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                    <select id="rot-add-cmd-select" class="flex-1 bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white">
+                        <!-- Preenchido via JS com os comandos da base -->
+                    </select>
+                    <button type="button" onclick="appUI.addCommandStepToRoutineBuilder()" class="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/40 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer shrink-0">
+                        <i class="fa-solid fa-plus mr-1"></i> Adicionar Etapa na Rotina
+                    </button>
+                </div>
+
+                <!-- Lista Ordenada de Passos da Rotina -->
+                <div class="space-y-2.5">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold uppercase text-gray-300">Passos da Rotina (Em Ordem de Execução &amp; Validação na RB):</span>
+                        <span class="text-[11px] text-gray-400">Marque <strong>"Necessário Input"</strong> nos passos que deseja preencher ao rodar</span>
+                    </div>
+                    <div id="rot-edit-steps-container" class="space-y-2.5">
+                        <!-- Passos renderizados via JS -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-4 border-t border-gray-700">
+                    <button type="button" onclick="appUI.closeRoutineEditorModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-xs font-semibold cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-lg cursor-pointer">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Rotina Completa
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- MODAL 9: EXECUTOR DE ROTINA COM INPUTS DINÂMICOS E GARANTIA NA RB       -->
+    <!-- ======================================================================= -->
+    <div id="routine-runner-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border-2 border-emerald-500/60 rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center gap-2 p-4 sm:p-5 border-b border-gray-700">
+                <div>
+                    <h3 id="routine-runner-title" class="text-base font-bold text-emerald-300 flex items-center">
+                        <i class="fa-solid fa-bolt mr-2"></i> Executar Rotina na RouterBoard Real (Com Garantia Pós-Comando)
+                    </h3>
+                    <p id="routine-runner-subtitle" class="text-xs text-gray-400 mt-0.5"></p>
+                </div>
+                <button onclick="appUI.closeRoutineRunnerModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+                <!-- Seleção do Equipamento Alvo (Suporta IP ou MAC p/ RB Resetada 0.0.0.0) -->
+                <div class="bg-gray-900/80 p-4 rounded-xl border border-gray-700 space-y-2">
+                    <label class="block text-xs font-bold uppercase text-blue-400">
+                        <i class="fa-solid fa-server mr-1"></i> 1. Selecionar RouterBoard Alvo (Conexão via IP ou Bootstrap Automático via MAC):
+                    </label>
+                    <select id="routine-runner-rb-select" class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2.5 text-xs text-white font-mono">
+                        <!-- Preenchido via JS -->
+                    </select>
+                </div>
+
+                <!-- Formulário Dinâmico de Inputs (Ex: vlan_id: 10, interface_ip: 10.10.10.1/24, pool_range, fw_position, etc.) -->
+                <div class="bg-gray-900/60 p-4 rounded-xl border border-amber-500/30 space-y-3">
+                    <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                        <h4 class="text-xs font-bold uppercase text-amber-300">
+                            <i class="fa-solid fa-keyboard mr-1.5"></i> 2. Preenchimento dos Parâmetros ("Necessário Input") &amp; Posição de Firewall
+                        </h4>
+                        <span class="text-[11px] text-gray-400">Altere os valores abaixo e veja o preview em tempo real</span>
+                    </div>
+                    <div id="routine-runner-inputs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <!-- Campos gerados dinamicamente via JS -->
+                    </div>
+                </div>
+
+                <!-- Preview dos Comandos Resolvidos por Passo -->
+                <div class="bg-gray-950 p-4 rounded-xl border border-gray-700 space-y-2">
+                    <span class="text-xs font-bold uppercase text-cyan-400 block">
+                        <i class="fa-solid fa-eye mr-1"></i> 3. Preview dos Comandos RouterOS que serão Executados e Verificados:
+                    </span>
+                    <div id="routine-runner-preview" class="space-y-1.5 font-mono text-xs text-cyan-200">
+                        <!-- Preview passo a passo via JS -->
+                    </div>
+                </div>
+
+                <!-- Resultado da Execução e Garantia Read-After-Write na RB -->
+                <div id="routine-runner-results-box" class="hidden bg-gray-950 p-4 rounded-xl border border-emerald-500/50 space-y-2">
+                    <span class="text-xs font-bold uppercase text-emerald-400 block">
+                        <i class="fa-solid fa-shield-halved mr-1"></i> 4. Auditoria de Garantia Pós-Execução (Leitura Direta da RouterBoard):
+                    </span>
+                    <div id="routine-runner-results-log" class="space-y-1.5 font-mono text-xs max-h-60 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-gray-700 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+                <span class="text-[11px] text-gray-400">
+                    <i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> Garantia Ativa: Cada passo executa leitura <code class="text-emerald-300">/print</code> na RB para confirmar o <code class="text-white">.id</code> gravado.
+                </span>
+                <div class="flex flex-wrap justify-end gap-3 shrink-0">
+                    <button type="button" onclick="appUI.closeRoutineRunnerModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-xs font-semibold cursor-pointer">Fechar</button>
+                    <button type="button" id="routine-runner-exec-btn" onclick="appUI.executeActiveRoutineOnRb()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-lg shadow-emerald-600/30 cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-play"></i> Executar e Validar na RB Real
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-4 right-3 left-3 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-sm bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center space-x-2 text-xs sm:text-sm font-medium">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="toast-message">Operação realizada com sucesso!</span>
+    </div>
+
+    <!-- Módulos da Arquitetura Limpa -->
+    <script src="js/database.js"></script>
+    <script src="js/routeros_generator.js"></script>
+    <script src="js/connection_engine.js"></script>
+    <script src="js/audit_engine.js"></script>
+    <script src="js/ui_components.js"></script>
+
+    <!-- Bootstrap da Aplicação -->
+    <script>
+        let dbManager, connectionEngine, auditEngine, appUI;
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            dbManager = new window.DatabaseManager();
+            await dbManager.init();
+
+            connectionEngine = new window.ConnectionEngine(dbManager);
+            auditEngine = new window.AuditEngine(dbManager, connectionEngine);
+            appUI = new window.UIComponents(dbManager, connectionEngine, auditEngine);
+
+            window.appUI = appUI;
+            appUI.init();
+        });
+    </script>
+</body>
+</html>

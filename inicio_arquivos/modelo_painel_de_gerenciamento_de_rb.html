@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Administração - Gerenciamento de RB</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
+
+    <!-- Topbar -->
+    <header class="bg-gray-800 border-b border-gray-700 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 p-2 rounded-lg text-white">
+                    <i class="fa-solid fa-network-wired text-xl"></i>
+                </div>
+                <span class="text-xl font-bold tracking-wide">NetAdmin <span class="text-blue-500">RB Pro</span></span>
+            </div>
+            <div class="flex items-center space-x-4">
+                <span class="text-sm text-gray-400 hidden sm:inline"><i class="fa-solid fa-circle text-green-500 text-xs mr-1"></i> Sistema Online</span>
+                <div class="h-8 w-8 rounded-full bg-blue-500 flex items-center justify-center font-bold text-white">AD</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 flex flex-col md:flex-row gap-6">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="w-full md:w-64 bg-gray-800 rounded-xl p-4 border border-gray-700 shadow-sm flex flex-col justify-between">
+            <nav class="space-y-2">
+                <a href="#" onclick="switchTab('dashboard')" id="nav-dashboard" class="flex items-center space-x-3 px-4 py-3 rounded-lg bg-blue-600 text-white font-medium transition">
+                    <i class="fa-solid fa-chart-pie w-5"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#" onclick="switchTab('rb-management')" id="nav-rb-management" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition">
+                    <i class="fa-solid fa-server w-5"></i>
+                    <span>Gerenciamento de RB</span>
+                </a>
+                <a href="#" onclick="switchTab('logs')" id="nav-logs" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition">
+                    <i class="fa-solid fa-clock-rotate-left w-5"></i>
+                    <span>Logs & Execuções</span>
+                </a>
+                <a href="#" onclick="switchTab('settings')" id="nav-settings" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition">
+                    <i class="fa-solid fa-sliders w-5"></i>
+                    <span>Configurações & JSON</span>
+                </a>
+            </nav>
+            <div class="mt-6 pt-4 border-t border-gray-700 text-xs text-gray-500 text-center">
+                v2.6.0 - Mikrotik Manager
+            </div>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="flex-1 bg-gray-800 rounded-xl p-6 border border-gray-700 shadow-sm">
+
+            <!-- TAB: Dashboard -->
+            <div id="tab-dashboard" class="tab-content">
+                <h1 class="text-2xl font-bold mb-6 text-white flex items-center">
+                    <i class="fa-solid fa-chart-pie text-blue-500 mr-3"></i> Visão Geral do Sistema
+                </h1>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-gray-700/50 p-5 rounded-xl border border-gray-600">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-sm">Total de RBs</p>
+                                <h3 id="stat-total-rb" class="text-3xl font-bold mt-1 text-white">0</h3>
+                            </div>
+                            <div class="bg-blue-500/20 p-3 rounded-lg text-blue-400">
+                                <i class="fa-solid fa-server text-xl"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-700/50 p-5 rounded-xl border border-gray-600">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-sm">Empresas Atendidas</p>
+                                <h3 id="stat-total-companies" class="text-3xl font-bold mt-1 text-white">0</h3>
+                            </div>
+                            <div class="bg-emerald-500/20 p-3 rounded-lg text-emerald-400">
+                                <i class="fa-solid fa-building text-xl"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-700/50 p-5 rounded-xl border border-gray-600">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <p class="text-gray-400 text-sm">VLANs & VPNs</p>
+                                <h3 class="text-3xl font-bold mt-1 text-white">Integradas</h3>
+                            </div>
+                            <div class="bg-purple-500/20 p-3 rounded-lg text-purple-400">
+                                <i class="fa-solid fa-shield-halved text-xl"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-gray-700/30 p-6 rounded-xl border border-gray-700 text-center py-12">
+                    <i class="fa-solid fa-network-wired text-5xl text-gray-500 mb-3"></i>
+                    <h3 class="text-lg font-semibold text-gray-300">Automações com Múltiplos Provedores ativos</h3>
+                    <p class="text-gray-500 text-sm mt-1">Utilize a aba "Gerenciamento de RB" para controlar links, disparar WinBox local ou reconfigurar.</p>
+                </div>
+            </div>
+
+            <!-- TAB: Gerenciamento de RB -->
+            <div id="tab-rb-management" class="tab-content hidden">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                    <div>
+                        <h1 class="text-2xl font-bold text-white flex items-center">
+                            <i class="fa-solid fa-server text-blue-500 mr-3"></i> Gerenciamento de RouterBoards (RB)
+                        </h1>
+                        <p class="text-sm text-gray-400 mt-1">Cadastre, edite links múltiplos, execute scripts e abra o WinBox local.</p>
+                    </div>
+                    <button onclick="openModalForCreate()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-4 py-2.5 rounded-lg transition flex items-center space-x-2 shadow-lg shadow-blue-600/30 cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Cadastrar Equipamento</span>
+                    </button>
+                </div>
+
+                <!-- Tabela de Equipamentos -->
+                <div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-900/40">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-700/50 text-gray-300 text-xs uppercase tracking-wider border-b border-gray-700">
+                                <th class="p-4">Empresa / Alias</th>
+                                <th class="p-4">Endereço IP / Acesso</th>
+                                <th class="p-4">Links & Provedores</th>
+                                <th class="p-4">VLANs / VPN</th>
+                                <th class="p-4 text-center">Ações Rápidas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rb-table-body" class="divide-y divide-gray-800 text-sm text-gray-300">
+                            <!-- Inserido dinamicamente via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Estado Vazio -->
+                <div id="empty-state" class="hidden text-center py-12">
+                    <i class="fa-solid fa-box-open text-4xl text-gray-600 mb-2"></i>
+                    <p class="text-gray-400">Nenhum equipamento cadastrado até o momento.</p>
+                </div>
+            </div>
+
+            <!-- TAB: Logs & Execuções -->
+            <div id="tab-logs" class="tab-content hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h1 class="text-2xl font-bold text-white flex items-center">
+                        <i class="fa-solid fa-clock-rotate-left text-blue-500 mr-3"></i> Histórico de Logs & Execuções
+                    </h1>
+                    <button onclick="clearLogs()" class="bg-red-600/20 hover:bg-red-600/40 text-red-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-red-500/30">
+                        <i class="fa-solid fa-trash mr-1"></i> Limpar Logs
+                    </button>
+                </div>
+                <div class="bg-gray-900/80 p-4 rounded-xl border border-gray-700 font-mono text-xs text-gray-300 h-96 overflow-y-auto space-y-2" id="logs-container">
+                    <!-- Logs gerados dinamicamente -->
+                </div>
+            </div>
+
+            <!-- TAB: Configurações & JSON -->
+            <div id="tab-settings" class="tab-content hidden">
+                <h1 class="text-2xl font-bold mb-6 text-white flex items-center">
+                    <i class="fa-solid fa-sliders text-blue-500 mr-3"></i> Configurações & Base JSON
+                </h1>
+                <div class="grid grid-cols-1 gap-6">
+                    <div class="bg-gray-700/30 p-6 rounded-xl border border-gray-700">
+                        <h3 class="text-lg font-semibold text-white mb-2"><i class="fa-solid fa-code text-blue-400 mr-2"></i> Dados em Formato JSON</h3>
+                        <p class="text-sm text-gray-400 mb-4">A base de dados completa dos equipamentos é mantida estruturada em formato JSON para fácil backup e portabilidade.</p>
+                        <textarea id="json-export-area" readonly class="w-full h-40 bg-gray-900 border border-gray-700 rounded-lg p-3 font-mono text-xs text-blue-300 focus:outline-none"></textarea>
+                        <div class="mt-4 flex gap-3">
+                            <button onclick="copyJsonData()" class="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg text-sm transition">
+                                <i class="fa-solid fa-copy mr-1"></i> Copiar JSON
+                            </button>
+                            <button onclick="downloadJsonBackup()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm transition">
+                                <i class="fa-solid fa-download mr-1"></i> Baixar Arquivo JSON
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- MODAL DE CADASTRO / EDIÇÃO ORGANIZADO POR SEÇÕES -->
+    <div id="rb-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl transform transition-all">
+            <div class="flex justify-between items-center p-6 pb-4 border-b border-gray-700">
+                <h3 id="modal-title" class="text-lg font-bold text-white flex items-center">
+                    <i class="fa-solid fa-microchip text-blue-500 mr-2"></i> Cadastrar Novo Equipamento
+                </h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Formulário Com Seções e Rolagem -->
+            <form id="rb-form" onsubmit="saveEquipment(event)" class="p-6 overflow-y-auto space-y-6 flex-1">
+                <input type="hidden" id="edit-id">
+
+                <!-- SEÇÃO 1: Informações Básicas da Empresa e Acesso -->
+                <div class="bg-gray-900/40 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <h4 class="text-sm font-bold text-blue-400 uppercase tracking-wider flex items-center">
+                        <i class="fa-solid fa-building mr-2"></i> 1. Informações Básicas & Acesso
+                    </h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Nome da Empresa *</label>
+                            <input type="text" id="companyName" required placeholder="Matriz Logística S.A." class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Alias da Empresa *</label>
+                            <input type="text" id="companyAlias" required placeholder="MATRIZ-SP" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Endereço IP Principal *</label>
+                            <input type="text" id="ip" required placeholder="192.168.88.1" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Endereço MAC *</label>
+                            <input type="text" id="mac" required placeholder="CC:2D:E0:12:34:56" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Usuário Padrão RouterOS</label>
+                            <input type="text" id="username" placeholder="admin" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Senha Padrão RouterOS</label>
+                            <input type="password" id="password" placeholder="••••••••" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEÇÃO 2: VLANs & VPN -->
+                <div class="bg-gray-900/40 p-4 rounded-xl border border-gray-700 space-y-3">
+                    <h4 class="text-sm font-bold text-blue-400 uppercase tracking-wider flex items-center">
+                        <i class="fa-solid fa-network-wired mr-2"></i> 2. VLANs & Redes Privadas (VPN)
+                    </h4>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <label class="flex items-center space-x-2 text-sm text-gray-300 cursor-pointer bg-gray-800 p-2.5 rounded-lg border border-gray-700">
+                            <input type="checkbox" name="vlans" value="adm (id 10)" class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500">
+                            <span>adm (id 10)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-sm text-gray-300 cursor-pointer bg-gray-800 p-2.5 rounded-lg border border-gray-700">
+                            <input type="checkbox" name="vlans" value="cliente (id 30)" class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500">
+                            <span>cliente (id 30)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-sm text-gray-300 cursor-pointer bg-gray-800 p-2.5 rounded-lg border border-gray-700">
+                            <input type="checkbox" name="vlans" value="iot (id 20)" class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500">
+                            <span>iot (id 20)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-sm text-gray-300 cursor-pointer bg-gray-800 p-2.5 rounded-lg border border-gray-700">
+                            <input type="checkbox" name="vlans" value="cameras (id 50)" class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500">
+                            <span>cameras (id 50)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-sm text-gray-300 cursor-pointer bg-gray-800 p-2.5 rounded-lg border border-gray-700">
+                            <input type="checkbox" name="vlans" value="equipamentos (17)" class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500">
+                            <span>equipamentos (17)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-sm text-emerald-300 font-medium cursor-pointer bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-800/50">
+                            <input type="checkbox" id="vpnLansoft" class="rounded bg-gray-900 border-gray-700 text-emerald-600 focus:ring-emerald-500">
+                            <span>VPN Lansoft</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- SEÇÃO 3: Provedores / Links de Internet -->
+                <div class="bg-gray-900/40 p-4 rounded-xl border border-gray-700 space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h4 class="text-sm font-bold text-blue-400 uppercase tracking-wider flex items-center">
+                            <i class="fa-solid fa-globe mr-2"></i> 3. Provedores / Links de Internet
+                        </h4>
+                        <button type="button" onclick="addLinkRow()" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-blue-500/30 flex items-center space-x-1 cursor-pointer">
+                            <i class="fa-solid fa-plus"></i> <span>Adicionar Link</span>
+                        </button>
+                    </div>
+                    <div id="links-container" class="space-y-4">
+                        <!-- Linhas de links injetadas via JS -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-gray-700">
+                    <button type="button" onclick="closeModal()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg text-sm transition shadow-md">Salvar Equipamento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DE DETALHES -->
+    <div id="details-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex justify-between items-center pb-4 border-b border-gray-700">
+                <h3 class="text-lg font-bold text-white flex items-center">
+                    <i class="fa-solid fa-circle-info text-blue-500 mr-2"></i> Detalhes do Cliente & Links
+                </h3>
+                <button onclick="closeDetailsModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="details-content" class="py-4 space-y-3 text-sm max-h-[70vh] overflow-y-auto">
+                <!-- Preenchido via JS -->
+            </div>
+            <div class="pt-4 border-t border-gray-700 flex justify-end">
+                <button onclick="closeDetailsModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm transition">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE AUTOMAÇÃO / RESET -->
+    <div id="automation-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex justify-between items-center pb-4 border-b border-gray-700">
+                <h3 class="text-lg font-bold text-white flex items-center">
+                    <i class="fa-solid fa-terminal text-amber-500 mr-2"></i> Script de Configuração & Reset (Automação)
+                </h3>
+                <button onclick="closeAutomationModal()" class="text-gray-400 hover:text-white p-1 rounded-lg transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="py-4 space-y-3">
+                <p class="text-xs text-gray-400">Esta rotina executa o reset de fábrica, aplica os links de internet cadastrados, VLANs e ativa VPN Lansoft.</p>
+                <div id="automation-terminal" class="bg-black/80 p-3 rounded-lg font-mono text-xs text-green-400 h-44 overflow-y-auto space-y-1">
+                    <!-- Logs da execução em tempo real -->
+                </div>
+            </div>
+            <div class="pt-4 border-t border-gray-700 flex justify-between items-center">
+                <span id="automation-status" class="text-xs text-yellow-400 font-semibold"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Executando automação...</span>
+                <button id="close-auto-btn" disabled onclick="closeAutomationModal()" class="px-4 py-2 bg-gray-700 text-gray-500 rounded-lg text-sm transition cursor-not-allowed">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center space-x-2">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="toast-message">Operação realizada com sucesso!</span>
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // Estrutura de dados persistente em JSON (localStorage)
+        let appData = JSON.parse(localStorage.getItem('rb_app_data')) || {
+            equipments: [
+                { 
+                    id: 1710000000001, 
+                    ip: '192.168.10.1', 
+                    mac: 'E4:8D:8C:55:22:11', 
+                    companyName: 'Tecnologia Avançada Ltda', 
+                    companyAlias: 'TEC-MATRIZ', 
+                    username: 'admin',
+                    password: 'secretpassword',
+                    vlans: ['adm (id 10)', 'iot (id 20)'],
+                    vpnLansoft: true,
+                    links: [
+                        { name: 'Link 1', provider: 'Vivo Fibra', bandwidth: '500 Mega', hasFixedIp: true, fixedIp: '200.150.10.2', port: 'ether1', mode: 'dhcp', pppoeUser: '', pppoePass: '', isMain: true }
+                    ]
+                }
+            ],
+            logs: [
+                { timestamp: new Date().toLocaleString(), type: 'INFO', message: 'Sistema iniciado com sucesso.' }
+            ]
+        };
+
+        function saveData() {
+            localStorage.setItem('rb_app_data', JSON.stringify(appData));
+            updateJsonExportField();
+        }
+
+        function addLog(type, message) {
+            const entry = {
+                timestamp: new Date().toLocaleString(),
+                type,
+                message
+            };
+            appData.logs.unshift(entry);
+            saveData();
+            renderLogs();
+        }
+
+        // Alternância de Abas
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+            ['dashboard', 'rb-management', 'logs', 'settings'].forEach(t => {
+                const nav = document.getElementById('nav-' + t);
+                if (t === tabId) {
+                    nav.className = "flex items-center space-x-3 px-4 py-3 rounded-lg bg-blue-600 text-white font-medium transition";
+                } else {
+                    nav.className = "flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white font-medium transition";
+                }
+            });
+
+            if(tabId === 'rb-management') renderTable();
+            if(tabId === 'logs') renderLogs();
+            if(tabId === 'settings') updateJsonExportField();
+        }
+
+        // Gerenciamento Dinâmico de Linhas de Links no Formulário
+        function addLinkRow(data = null) {
+            const container = document.getElementById('links-container');
+            const linkIndex = container.children.length + 1;
+            const linkId = 'link_item_' + Date.now() + Math.random();
+
+            const d = data || {
+                name: `Link ${linkIndex}`,
+                provider: '',
+                bandwidth: '',
+                hasFixedIp: false,
+                fixedIp: '',
+                port: 'ether1',
+                mode: 'dhcp',
+                pppoeUser: '',
+                pppoePass: '',
+                isMain: linkIndex === 1
+            };
+
+            const div = document.createElement('div');
+            div.className = "link-row bg-gray-800/90 p-4 rounded-xl border border-gray-700 space-y-3 relative";
+            div.setAttribute('data-id', linkId);
+
+            div.innerHTML = `
+                <div class="flex justify-between items-center border-b border-gray-700 pb-2">
+                    <div class="flex items-center space-x-3">
+                        <input type="text" value="${d.name}" class="link-name font-bold text-sm bg-gray-900 border border-gray-700 px-2 py-1 rounded text-white w-28">
+                        <label class="flex items-center space-x-1 text-xs text-amber-400 cursor-pointer font-semibold">
+                            <input type="radio" name="mainLinkRadio" ${d.isMain ? 'checked' : ''} onchange="updateMainLinkSelection()" class="text-amber-500 focus:ring-amber-500">
+                            <span>Link Principal</span>
+                        </label>
+                    </div>
+                    <button type="button" onclick="this.closest('.link-row').remove()" class="text-red-400 hover:text-red-300 text-xs px-2 py-1 rounded bg-red-600/20 border border-red-500/30">
+                        <i class="fa-solid fa-trash mr-1"></i> Remover Link
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">Nome Provedor</label>
+                        <input type="text" value="${d.provider}" class="link-provider w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white" placeholder="Ex: Claro Fibra">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">Largura de Banda</label>
+                        <input type="text" value="${d.bandwidth}" class="link-bandwidth w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white" placeholder="Ex: 300 Mbps">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">Porta Física</label>
+                        <select class="link-port w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white">
+                            <option value="ether1" ${d.port === 'ether1' ? 'selected' : ''}>Porta 1 (ether1)</option>
+                            <option value="ether2" ${d.port === 'ether2' ? 'selected' : ''}>Porta 2 (ether2)</option>
+                            <option value="ether3" ${d.port === 'ether3' ? 'selected' : ''}>Porta 3 (ether3)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-700/50">
+                    <div>
+                        <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">Modo de Conexão</label>
+                        <select onchange="toggleLinkMode(this)" class="link-mode w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white">
+                            <option value="dhcp" ${d.mode === 'dhcp' ? 'selected' : ''}>DHCP Cliente</option>
+                            <option value="pppoe" ${d.mode === 'pppoe' ? 'selected' : ''}>PPPoE</option>
+                            <option value="ip" ${d.mode === 'ip' ? 'selected' : ''}>IP Estático</option>
+                        </select>
+                    </div>
+                    <div class="link-fixed-ip-container ${d.hasFixedIp || d.mode === 'ip' ? '' : 'hidden'}">
+                        <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">IP Fixo Atribuído</label>
+                        <input type="text" value="${d.fixedIp}" class="link-fixed-ip w-full bg-gray-900 border border-gray-700 rounded px-2.5 py-1.5 text-xs text-white" placeholder="Ex: 189.x.x.x/29">
+                    </div>
+                    <div class="link-pppoe-fields ${d.mode === 'pppoe' ? '' : 'hidden'} sm:col-span-2 grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">Usuário PPPoE</label>
+                            <input type="text" value="${d.pppoeUser || ''}" class="link-pppoe-user w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs text-white" placeholder="user@provedor">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase text-gray-400 mb-1">Senha PPPoE</label>
+                            <input type="password" value="${d.pppoePass || ''}" class="link-pppoe-pass w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs text-white" placeholder="senha">
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(div);
+        }
+
+        function updateMainLinkSelection() {
+            // Garante que apenas um link seja principal
+        }
+
+        function toggleLinkMode(selectEl) {
+            const row = selectEl.closest('.link-row');
+            const mode = selectEl.value;
+            const pppoeFields = row.querySelector('.link-pppoe-fields');
+            const fixedIpContainer = row.querySelector('.link-fixed-ip-container');
+
+            if (mode === 'pppoe') {
+                pppoeFields.classList.remove('hidden');
+            } else {
+                pppoeFields.classList.add('hidden');
+            }
+
+            if (mode === 'ip') {
+                fixedIpContainer.classList.remove('hidden');
+            }
+        }
+
+        // Modal para Cadastro
+        function openModalForCreate() {
+            document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-microchip text-blue-500 mr-2"></i> Cadastrar Novo Equipamento';
+            document.getElementById('rb-form').reset();
+            document.getElementById('edit-id').value = '';
+            document.querySelectorAll('input[name="vlans"]').forEach(cb => cb.checked = false);
+            document.getElementById('vpnLansoft').checked = false;
+            document.getElementById('links-container').innerHTML = '';
+            addLinkRow(); // Adiciona link padrão 1
+            document.getElementById('rb-modal').classList.remove('hidden');
+        }
+
+        // Modal para Edição
+        function openModalForEdit(id) {
+            const eq = appData.equipments.find(e => e.id === id);
+            if(!eq) return;
+
+            document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-blue-500 mr-2"></i> Editar Equipamento';
+            document.getElementById('edit-id').value = eq.id;
+            document.getElementById('ip').value = eq.ip;
+            document.getElementById('mac').value = eq.mac;
+            document.getElementById('companyName').value = eq.companyName;
+            document.getElementById('companyAlias').value = eq.companyAlias;
+            document.getElementById('username').value = eq.username || '';
+            document.getElementById('password').value = eq.password || '';
+            document.getElementById('vpnLansoft').checked = !!eq.vpnLansoft;
+
+            document.querySelectorAll('input[name="vlans"]').forEach(cb => {
+                cb.checked = eq.vlans && eq.vlans.includes(cb.value);
+            });
+
+            document.getElementById('links-container').innerHTML = '';
+            if (eq.links && eq.links.length > 0) {
+                eq.links.forEach(l => addLinkRow(l));
+            } else {
+                addLinkRow();
+            }
+
+            document.getElementById('rb-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('rb-modal').classList.add('hidden');
+        }
+
+        // Salvar (Criar ou Atualizar)
+        function saveEquipment(event) {
+            event.preventDefault();
+
+            const editId = document.getElementById('edit-id').value;
+            const ip = document.getElementById('ip').value;
+            const mac = document.getElementById('mac').value;
+            const companyName = document.getElementById('companyName').value;
+            const companyAlias = document.getElementById('companyAlias').value;
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const vpnLansoft = document.getElementById('vpnLansoft').checked;
+
+            const selectedVlans = [];
+            document.querySelectorAll('input[name="vlans"]:checked').forEach(cb => {
+                selectedVlans.push(cb.value);
+            });
+
+            // Coletar Links
+            const links = [];
+            document.querySelectorAll('.link-row').forEach((row, idx) => {
+                links.push({
+                    name: row.querySelector('.link-name').value || `Link ${idx+1}`,
+                    provider: row.querySelector('.link-provider').value,
+                    bandwidth: row.querySelector('.link-bandwidth').value,
+                    hasFixedIp: row.querySelector('.link-fixed-ip').value.trim() !== '',
+                    fixedIp: row.querySelector('.link-fixed-ip').value,
+                    port: row.querySelector('.link-port').value,
+                    mode: row.querySelector('.link-mode').value,
+                    pppoeUser: row.querySelector('.link-pppoe-user') ? row.querySelector('.link-pppoe-user').value : '',
+                    pppoePass: row.querySelector('.link-pppoe-pass') ? row.querySelector('.link-pppoe-pass').value : '',
+                    isMain: row.querySelector('input[name="mainLinkRadio"]').checked
+                });
+            });
+
+            if(editId) {
+                const index = appData.equipments.findIndex(e => e.id == editId);
+                if(index !== -1) {
+                    appData.equipments[index] = {
+                        id: Number(editId),
+                        ip,
+                        mac,
+                        companyName,
+                        companyAlias,
+                        username,
+                        password,
+                        vlans: selectedVlans,
+                        vpnLansoft,
+                        links
+                    };
+                    addLog('UPDATE', `Equipamento ${companyAlias} (${ip}) atualizado.`);
+                    showToast('Equipamento atualizado com sucesso!');
+                }
+            } else {
+                const newEquipment = {
+                    id: Date.now(),
+                    ip,
+                    mac,
+                    companyName,
+                    companyAlias,
+                    username,
+                    password,
+                    vlans: selectedVlans,
+                    vpnLansoft,
+                    links
+                };
+                appData.equipments.push(newEquipment);
+                addLog('CREATE', `Novo equipamento cadastrado para ${companyName} (${ip}).`);
+                showToast('Equipamento cadastrado com sucesso!');
+            }
+
+            saveData();
+            closeModal();
+            renderTable();
+            updateStats();
+        }
+
+        // Detalhes do Cliente
+        function showDetails(id) {
+            const eq = appData.equipments.find(e => e.id === id);
+            if(!eq) return;
+
+            const content = document.getElementById('details-content');
+            let vlanList = eq.vlans && eq.vlans.length > 0 ? eq.vlans.join(', ') : 'Nenhuma VLAN';
+            let vpnBadge = eq.vpnLansoft ? '<span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check mr-1"></i> Ativa</span>' : '<span class="text-gray-500">Inativa</span>';
+
+            let linksHtml = '';
+            if (eq.links && eq.links.length > 0) {
+                eq.links.forEach(l => {
+                    linksHtml += `
+                        <div class="bg-gray-800 p-2.5 rounded border border-gray-700 text-xs space-y-1 mb-2">
+                            <div class="flex justify-between font-bold text-white">
+                                <span>${l.name} (${l.provider || 'Provedor N/I'})</span>
+                                ${l.isMain ? '<span class="text-amber-400">Principal</span>' : ''}
+                            </div>
+                            <div>Banda: ${l.bandwidth || 'N/I'} | Porta: ${l.port} | Modo: ${l.mode.toUpperCase()}</div>
+                            ${l.fixedIp ? `<div>IP Fixo: ${l.fixedIp}</div>` : ''}
+                            ${l.mode === 'pppoe' ? `<div>PPPoE User: ${l.pppoeUser}</div>` : ''}
+                        </div>
+                    `;
+                });
+            } else {
+                linksHtml = '<div class="text-gray-500 text-xs">Nenhum link cadastrado.</div>';
+            }
+
+            content.innerHTML = `
+                <div class="bg-gray-900/50 p-3 rounded-lg border border-gray-700 space-y-2">
+                    <div><span class="text-gray-400">Empresa:</span> <strong class="text-white">${eq.companyName}</strong></div>
+                    <div><span class="text-gray-400">Alias:</span> <strong class="text-white">${eq.companyAlias}</strong></div>
+                    <div><span class="text-gray-400">Endereço IP:</span> <strong class="text-blue-400 font-mono">${eq.ip}</strong></div>
+                    <div><span class="text-gray-400">Endereço MAC:</span> <strong class="text-gray-300 font-mono">${eq.mac}</strong></div>
+                    <div><span class="text-gray-400">Usuário/Senha:</span> <strong class="text-gray-300">${eq.username || 'admin'} / ${eq.password ? '••••••••' : 'Padrão'}</strong></div>
+                    <div><span class="text-gray-400">VPN Lansoft:</span> ${vpnBadge}</div>
+                    <div><span class="text-gray-400">VLANs:</span> <span class="text-emerald-400">${vlanList}</span></div>
+                    <div class="pt-2 border-t border-gray-700">
+                        <span class="text-gray-400 font-semibold block mb-1">Provedores e Links:</span>
+                        ${linksHtml}
+                    </div>
+                </div>
+            `;
+            document.getElementById('details-modal').classList.remove('hidden');
+        }
+
+        function closeDetailsModal() {
+            document.getElementById('details-modal').classList.add('hidden');
+        }
+
+        // Deletar
+        function deleteEquipment(id) {
+            if(confirm('Deseja realmente remover este equipamento?')) {
+                const eq = appData.equipments.find(e => e.id === id);
+                appData.equipments = appData.equipments.filter(eq => eq.id !== id);
+                addLog('DELETE', `Equipamento ${eq ? eq.companyAlias : id} removido.`);
+                saveData();
+                renderTable();
+                updateStats();
+                showToast('Equipamento removido com sucesso!');
+            }
+        }
+
+        // Botão WinBox Funcional (Winbox na raiz do sistema / protocolo local)
+        function openWinbox(ip, username, password) {
+            addLog('EXEC', `Gerando script de conexão Winbox para o IP: ${ip}`);
+            
+            // Como navegadores bloqueiam protocolos customizados sem aplicativo intermediário instalado,
+            // geramos um arquivo BAT executável para download instantâneo na raiz ou abertura via comandos do sistema.
+            const userStr = username ? ` --user="${username}"` : '';
+            const passStr = password ? ` --password="${password}"` : '';
+            
+            const batchContent = `@echo off\ntitle Conectando via WinBox - ${ip}\necho Abrindo WinBox para ${ip}...\nstart "" "winbox.exe" ${ip}${userStr}${passStr}\nexit`;
+            
+            const blob = new Blob([batchContent], { type: 'application/bat' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `conectar_${ip.replace(/\./g, '_')}.bat`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast(`Script WinBox gerado para ${ip}! Execute o arquivo baixado.`);
+        }
+
+        // Automação: Configurar / Resetar RB
+        let currentAutoTimer = null;
+        function runAutomation(id) {
+            const eq = appData.equipments.find(e => e.id === id);
+            if(!eq) return;
+
+            document.getElementById('automation-modal').classList.remove('hidden');
+            const terminal = document.getElementById('automation-terminal');
+            const statusText = document.getElementById('automation-status');
+            const closeBtn = document.getElementById('close-auto-btn');
+
+            terminal.innerHTML = `<div>[INIT] Conectando ao IP ${eq.ip}...</div>`;
+            statusText.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Executando automação...';
+            statusText.className = "text-xs text-yellow-400 font-semibold";
+            closeBtn.disabled = true;
+            closeBtn.className = "px-4 py-2 bg-gray-700 text-gray-500 rounded-lg text-sm transition cursor-not-allowed";
+
+            let steps = [
+                `[SSH/API] Autenticando com usuário '${eq.username || 'admin'}'...`,
+                `[RESET] Executando comando de reset de fábrica (system reset-configuration no-defaults=yes)...`,
+                `[WAIT] Aguardando reinicialização do dispositivo (10s)...`,
+                `[CONFIG] Aplicando identidade: ${eq.companyAlias}...`,
+                `[LINKS] Configurando ${eq.links ? eq.links.length : 0} provedor(es) de internet nas portas físicas...`,
+                `[VLAN] Criando e associando VLANs e VPN Lansoft...`,
+                `[SUCCESS] Automação concluída com sucesso para ${eq.companyName}!`
+            ];
+
+            let stepIdx = 0;
+            clearInterval(currentAutoTimer);
+            currentAutoTimer = setInterval(() => {
+                if(stepIdx < steps.length) {
+                    terminal.innerHTML += `<div>${steps[stepIdx]}</div>`;
+                    terminal.scrollTop = terminal.scrollHeight;
+                    stepIdx++;
+                } else {
+                    clearInterval(currentAutoTimer);
+                    statusText.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i> Concluído com Sucesso!';
+                    statusText.className = "text-xs text-emerald-400 font-semibold";
+                    closeBtn.disabled = false;
+                    closeBtn.className = "px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm transition cursor-pointer";
+                    addLog('AUTOMATION', `Script executado com sucesso na RB ${eq.companyAlias} (${eq.ip}).`);
+                }
+            }, 1200);
+        }
+
+        function closeAutomationModal() {
+            clearInterval(currentAutoTimer);
+            document.getElementById('automation-modal').classList.add('hidden');
+        }
+
+        // Estatísticas
+        function updateStats() {
+            document.getElementById('stat-total-rb').innerText = appData.equipments.length;
+            const uniqueCompanies = new Set(appData.equipments.map(e => e.companyName));
+            document.getElementById('stat-total-companies').innerText = uniqueCompanies.size;
+        }
+
+        // Renderizar Tabela
+        function renderTable() {
+            const tbody = document.getElementById('rb-table-body');
+            const emptyState = document.getElementById('empty-state');
+            tbody.innerHTML = '';
+
+            if (appData.equipments.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            appData.equipments.forEach(eq => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-800/60 transition";
+
+                let vlanBadges = eq.vlans && eq.vlans.map(v => `<span class="bg-blue-500/10 text-blue-400 text-xs px-2 py-0.5 rounded-full border border-blue-500/20">${v}</span>`).join(' ') || '';
+                if (eq.vpnLansoft) {
+                    vlanBadges += ` <span class="bg-emerald-500/10 text-emerald-400 text-xs px-2 py-0.5 rounded-full border border-emerald-500/20">VPN Lansoft</span>`;
+                }
+                if(!vlanBadges) vlanBadges = '<span class="text-gray-500 text-xs">Nenhuma VLAN/VPN</span>';
+
+                let linksInfo = '';
+                if (eq.links && eq.links.length > 0) {
+                    const mainLink = eq.links.find(l => l.isMain) || eq.links[0];
+                    linksInfo = `<div class="font-semibold text-xs text-white">${mainLink.name}: ${mainLink.provider || 'Provedor'} (${mainLink.bandwidth || 'N/I'})</div>`;
+                    if (eq.links.length > 1) {
+                        linksInfo += `<div class="text-[11px] text-gray-400">+${eq.links.length - 1} link(s) adicional(is)</div>`;
+                    }
+                } else {
+                    linksInfo = '<span class="text-xs text-gray-500">Nenhum link</span>';
+                }
+
+                tr.innerHTML = `
+                    <td class="p-4 cursor-pointer" onclick="showDetails(${eq.id})" title="Clique para ver detalhes">
+                        <div class="font-semibold text-white hover:text-blue-400 transition flex items-center">
+                            ${eq.companyName} <i class="fa-solid fa-circle-info text-xs ml-2 text-gray-400"></i>
+                        </div>
+                        <div class="text-xs text-gray-400">${eq.companyAlias}</div>
+                    </td>
+                    <td class="p-4 font-mono text-xs text-gray-300">
+                        <div>${eq.ip}</div>
+                        <div class="text-[11px] text-gray-500">User: ${eq.username || 'admin'}</div>
+                    </td>
+                    <td class="p-4">${linksInfo}</td>
+                    <td class="p-4">
+                        <div class="flex flex-wrap gap-1">${vlanBadges}</div>
+                    </td>
+                    <td class="p-4 text-center">
+                        <div class="flex items-center justify-center space-x-1">
+                            <!-- Botão WinBox Raiz -->
+                            <button onclick="openWinbox('${eq.ip}', '${eq.username || 'admin'}', '${eq.password || ''}')" class="bg-purple-600/20 hover:bg-purple-600/40 text-purple-400 p-2 rounded-lg transition border border-purple-500/30" title="Abrir WinBox (Raiz)">
+                                <i class="fa-solid fa-window-maximize"></i>
+                            </button>
+                            <!-- Botão Configurar / Reset Automático -->
+                            <button onclick="runAutomation(${eq.id})" class="bg-amber-600/20 hover:bg-amber-600/40 text-amber-400 p-2 rounded-lg transition border border-amber-500/30" title="Reset e Configurar (Automação)">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            </button>
+                            <!-- Botão Editar -->
+                            <button onclick="openModalForEdit(${eq.id})" class="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 p-2 rounded-lg transition border border-blue-500/30" title="Editar Equipamento">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <!-- Botão Excluir -->
+                            <button onclick="deleteEquipment(${eq.id})" class="bg-red-600/20 hover:bg-red-600/40 text-red-400 p-2 rounded-lg transition border border-red-500/30" title="Excluir">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Renderizar Logs
+        function renderLogs() {
+            const container = document.getElementById('logs-container');
+            container.innerHTML = '';
+            if(appData.logs.length === 0) {
+                container.innerHTML = '<div class="text-gray-500 text-center py-4">Nenhum log registrado.</div>';
+                return;
+            }
+            appData.logs.forEach(log => {
+                let colorClass = 'text-gray-300';
+                if(log.type === 'CREATE') colorClass = 'text-emerald-400';
+                if(log.type === 'UPDATE') colorClass = 'text-blue-400';
+                if(log.type === 'DELETE') colorClass = 'text-red-400';
+                if(log.type === 'AUTOMATION') colorClass = 'text-amber-400';
+
+                container.innerHTML += `
+                    <div class="border-b border-gray-800 pb-1">
+                        <span class="text-gray-500">[${log.timestamp}]</span> 
+                        <span class="font-bold ${colorClass}">[${log.type}]</span> 
+                        <span class="text-gray-300">${log.message}</span>
+                    </div>
+                `;
+            });
+        }
+
+        function clearLogs() {
+            if(confirm('Deseja limpar todo o histórico de logs?')) {
+                appData.logs = [];
+                saveData();
+                renderLogs();
+                showToast('Logs limpos com sucesso!');
+            }
+        }
+
+        // Gerenciamento de JSON
+        function updateJsonExportField() {
+            const area = document.getElementById('json-export-area');
+            if(area) {
+                area.value = JSON.stringify(appData, null, 2);
+            }
+        }
+
+        function copyJsonData() {
+            const area = document.getElementById('json-export-area');
+            area.select();
+            document.execCommand('copy');
+            showToast('JSON copiado para a área de transferência!');
+        }
+
+        function downloadJsonBackup() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appData, null, 2));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", `rb_manager_backup_${Date.now()}.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+            showToast('Arquivo JSON baixado com sucesso!');
+        }
+
+        // Toast Feedback
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').innerText = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // Inicialização
+        window.onload = function() {
+            updateStats();
+            updateJsonExportField();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Dados sensiveis / gerados em runtime (NAO versionar em repositorio publico)
+data/senhas_provisionadas.txt
+data/rbm.sqlite
+data/rbm_db.json
+data/scripts/*
+!data/scripts/.gitkeep
+data/data/
+data/*.tmp
+data/*.bak
+
+# Logs e temporarios
+*.log
+*.tmp
+npm-debug.log*
+
+# Sistema operacional / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
